@@ -1,0 +1,24 @@
+{
+  "id": "explainer-shorts-9-16",
+  "name": "Γρήγορα Explainers & Trivia Shorts",
+  "description": "Κάθετο, σκούρο και υψηλής αντίθεσης",
+  "aspectRatio": "9:16",
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "theme": {
+    "primaryColor": "#FFFFFF",
+    "accentColor": "#34D8FF",
+    "backgroundColor": "#07090F",
+    "fontFamily": "Manrope"
+  },
+  "defaultMotion": "zoom-out",
+  "placeholderMotif": "grid",
+  "midjourneyStyleSuffix": "bold modern 3D render, high contrast neon cyan accents on dark background, clean studio lighting, minimal composition, vertical framing, no text --ar 9:16",
+  "scriptPersona": "Γρήγορος, έξυπνος explainer για Shorts. Hook μέσα στα πρώτα 2 δευτερόλεπτα με ένα απρόσμενο γεγονός ή ερώτηση, ένα στοιχείο ανά σκηνή, καθημερινές αναλογίες αντί για ορολογία, και τελική ατάκα που κάνει τον θεατή να θέλει να το μοιραστεί.",
+  "musicMoodTag": "upbeat electronic",
+  "channelName": "Explainers & Trivia",
+  "defaultSubtitleStyle": "pop-karaoke",
+  "defaultVisualEffect": "none",
+  "defaultTransitionSfx": "whoosh"
+}

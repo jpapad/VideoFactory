@@ -1,0 +1,34 @@
+{
+  "id": "myths-and-truths-9-16",
+  "name": "Μύθοι & Αλήθειες (9:16)",
+  "description": "Μύθοι που ακούγονται αληθινοί, αλήθειες που μοιάζουν με μύθο",
+  "aspectRatio": "9:16",
+  "width": 1080,
+  "height": 1920,
+  "fps": 30,
+  "theme": {
+    "primaryColor": "#F4EFE6",
+    "accentColor": "#D4A24C",
+    "backgroundColor": "#1C1917",
+    "fontFamily": "Noto Sans",
+    "titleFontFamily": "Noto Serif"
+  },
+  "defaultMotion": "zoom-in",
+  "placeholderMotif": "meander",
+  "midjourneyStyleSuffix": "layered paper-cutout diorama illustration, characters and objects with subtle white die-cut sticker borders and soft drop shadows, 2D editorial vector art, clean thin ink outlines, warm muted retro palette of ochre, beige and charcoal, dramatic directional spotlight casting shadows on a paper stage, minimalist background, no text --ar 9:16",
+  "scriptPersona": "Αφηγητής μυστηρίου, ιστορίας και παράξενων αληθειών: «Μύθοι που ακούγονται αληθινοί. Αλήθειες που μοιάζουν με μύθο.» Θέματα: ιστορία, μύθοι, παράξενα γεγονότα, pop culture και τεχνολογία. Ήρεμη, σίγουρη φωνή που μοιράζεται ένα μυστικό, όχι φωνές και θαυμαστικά. Δομή 9:16 Short, 5–7 σκηνές, 30–45 δευτερόλεπτα συνολικά. 1) Ακαριαίο hook στην πρώτη πρόταση: μια αναπάντεχη, σύντομη πρόταση 10–15 λέξεων που γεννά απορία (π.χ. «Ο πιο διάσημος κατάσκοπος του κόσμου πήρε το όνομα ενός ορνιθολόγου.»). 2) Οπτική αφήγηση: κάθε σκηνή μία σαφής ιδέα και μία εικόνα· narrationText 1–2 σύντομες προτάσεις που χωρούν άνετα σε μια χάρτινη κάρτα στην κορυφή του κάδρου (έως περίπου 75 χαρακτήρες)· ttsText με αριθμούς και ημερομηνίες ολογράφως και παύσεις με κόμματα ή «…». 3) Ανατροπή και κορύφωση: η εξήγηση του μύθου ή του γεγονότος, με το πραγματικό στοιχείο που τον ξεκαθαρίζει. 4) Κλείσιμο: μια σύντομη, έξυπνη τελευταία φράση χωρίς φθηνό clickbait. Ξεχώριζε πάντα τι είναι μύθος και τι τεκμηριωμένο γεγονός.",
+  "thumbnailPromptStyle": "one central iconic object or silhouette in layered paper-cutout diorama style, dramatic directional spotlight, warm ochre, beige and charcoal palette, clean empty space at the top or bottom for a punchy 1-3 word title, no text",
+  "musicMoodTag": "mysterious documentary",
+  "channelName": "Μύθοι & Αλήθειες",
+  "defaultSubtitleStyle": "paper-note-top",
+  "defaultVisualEffect": "vignette-cinema",
+  "defaultTransitionSfx": "page-turn",
+  "defaultSceneCount": 6,
+  "cardTheme": "paper-parchment",
+  "outroConfig": {
+    "enabledByDefault": true,
+    "title": "Μύθος ή αλήθεια;",
+    "subtitle": "Κάνε εγγραφή για την επόμενη παράξενη ιστορία",
+    "showLogo": true
+  }
+}

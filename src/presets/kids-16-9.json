@@ -1,0 +1,24 @@
+{
+  "id": "kids-16-9",
+  "name": "Παιδικές Ιστορίες & Παραμύθια",
+  "description": "Ζεστά χρώματα και εικονογράφηση παραμυθιού",
+  "aspectRatio": "16:9",
+  "width": 1920,
+  "height": 1080,
+  "fps": 30,
+  "theme": {
+    "primaryColor": "#5A2A12",
+    "accentColor": "#F28A2E",
+    "backgroundColor": "#FFF1DC",
+    "fontFamily": "Noto Sans"
+  },
+  "defaultMotion": "pan-right",
+  "placeholderMotif": "storybook",
+  "midjourneyStyleSuffix": "warm children's storybook illustration, soft watercolor and gouache, friendly rounded characters, cozy pastel palette, gentle light, no text --ar 16:9",
+  "scriptPersona": "Τρυφερός παραμυθάς για παιδιά 4-8 ετών. Απλές, σύντομες προτάσεις, ζωντανές εικόνες, λίγη επανάληψη και χιούμορ, χωρίς τρομακτικές λεπτομέρειες. Αρχή με «Μια φορά κι έναν καιρό» ή κάτι αντίστοιχο, ήπια ένταση στη μέση, ζεστό τέλος με ένα μικρό μήνυμα.",
+  "musicMoodTag": "playful children",
+  "channelName": "Παιδικές Ιστορίες",
+  "defaultSubtitleStyle": "storybook-pill",
+  "defaultVisualEffect": "storybook-sparkles",
+  "defaultTransitionSfx": "page-turn"
+}

@@ -1,0 +1,95 @@
+{
+  "rules": [
+    {
+      "id": "seed-chatgpt",
+      "term": "ChatGPT",
+      "spokenForm": "Τσατ Τζι Πι Τι",
+      "caseSensitive": false,
+      "wholeWord": true
+    },
+    {
+      "id": "seed-ai",
+      "term": "AI",
+      "spokenForm": "Έι Άι",
+      "caseSensitive": true,
+      "wholeWord": true
+    },
+    {
+      "id": "seed-youtube",
+      "term": "YouTube",
+      "spokenForm": "ΓιουΤιούμπ",
+      "caseSensitive": false,
+      "wholeWord": true
+    },
+    {
+      "id": "seed-tiktok",
+      "term": "TikTok",
+      "spokenForm": "Τικ Τοκ",
+      "caseSensitive": false,
+      "wholeWord": true
+    },
+    {
+      "id": "seed-1453",
+      "term": "1453",
+      "spokenForm": "χίλια τετρακόσια πενήντα τρία",
+      "caseSensitive": false,
+      "wholeWord": true
+    },
+    {
+      "id": "seed-pro-christou",
+      "term": "π.Χ.",
+      "spokenForm": "προ Χριστού",
+      "caseSensitive": true,
+      "wholeWord": true
+    },
+    {
+      "id": "seed-meta-christon",
+      "term": "μ.Χ.",
+      "spokenForm": "μετά Χριστόν",
+      "caseSensitive": true,
+      "wholeWord": true
+    },
+    {
+      "id": "seed-klp",
+      "term": "κ.λπ.",
+      "spokenForm": "και λοιπά",
+      "caseSensitive": false,
+      "wholeWord": true
+    },
+    {
+      "id": "seed-grammaria",
+      "term": "γρ.",
+      "spokenForm": "γραμμάρια",
+      "caseSensitive": false,
+      "wholeWord": true
+    },
+    {
+      "id": "seed-koutalies-soupas",
+      "term": "κ.σ.",
+      "spokenForm": "κουταλιές της σούπας",
+      "caseSensitive": false,
+      "wholeWord": true
+    },
+    {
+      "id": "seed-koutalakia-glykou",
+      "term": "κ.γ.",
+      "spokenForm": "κουταλάκια του γλυκού",
+      "caseSensitive": false,
+      "wholeWord": true
+    },
+    {
+      "id": "seed-ml",
+      "term": "ml",
+      "spokenForm": "χιλιοστόλιτρα",
+      "caseSensitive": false,
+      "wholeWord": true
+    },
+    {
+      "id": "seed-celsius",
+      "term": "°C",
+      "spokenForm": "βαθμούς Κελσίου",
+      "caseSensitive": true,
+      "wholeWord": true
+    }
+  ]
+}

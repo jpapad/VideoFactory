@@ -1,0 +1,24 @@
+{
+  "id": "history-16-9",
+  "name": "Ελληνική Ιστορία & Μυθολογία",
+  "description": "Ατμοσφαιρική αφήγηση σε χρυσό και σχιστόλιθο",
+  "aspectRatio": "16:9",
+  "width": 1920,
+  "height": 1080,
+  "fps": 30,
+  "theme": {
+    "primaryColor": "#F6ECD6",
+    "accentColor": "#D9AB4F",
+    "backgroundColor": "#121720",
+    "fontFamily": "Playfair Display"
+  },
+  "defaultMotion": "zoom-in",
+  "placeholderMotif": "meander",
+  "midjourneyStyleSuffix": "cinematic historical oil painting, ancient Greek setting, dramatic chiaroscuro lighting, muted gold and slate palette, museum-quality detail, no text --ar 16:9",
+  "scriptPersona": "Αφηγητής ιστορίας με ζεστό, ατμοσφαιρικό τόνο. Ξεκίνα με ένα δυνατό hook (ερώτηση ή εικόνα), τοποθέτησε τον θεατή στον τόπο και στον χρόνο, αφηγήσου με χρονολογική σειρά και ένταση που κορυφώνεται, και κλείσε με την κληρονομιά ή το δίδαγμα. Ιστορική ακρίβεια: ξεχώρισε τον μύθο από τα τεκμήρια.",
+  "musicMoodTag": "epic cinematic",
+  "channelName": "Ιστορία & Μυθολογία",
+  "defaultSubtitleStyle": "cinematic-box",
+  "defaultVisualEffect": "gold-dust",
+  "defaultTransitionSfx": "cinematic-hit"
+}

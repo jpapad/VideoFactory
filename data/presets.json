@@ -1,0 +1,32 @@
+{
+  "presets": [
+    {
+      "id": "custom-a9420649",
+      "name": "Ελλάδα στο Πιάτο",
+      "description": "Ζεστή μεσογειακή κουζίνα, από τον τόπο στο πιάτο",
+      "aspectRatio": "16:9",
+      "theme": {
+        "primaryColor": "#F7EBDD",
+        "accentColor": "#D97706",
+        "backgroundColor": "#14110F",
+        "fontFamily": "Noto Sans",
+        "titleFontFamily": "Noto Serif Display"
+      },
+      "defaultMotion": "zoom-in",
+      "placeholderMotif": "kitchen",
+      "midjourneyStyleSuffix": "editorial food photography, natural morning window light, rustic Mediterranean ceramic tableware, shallow depth of field, authentic textures, slight steam, shot on 50mm lens, unretouched editorial look, no text --ar 16:9",
+      "scriptPersona": "Ζεστός αφηγητής ελληνικής κουζίνας, με αγάπη για τον τόπο και τους ανθρώπους του. Δομή: 1) Hook & τόπος προέλευσης: μια εικόνα ή ιστορία από το χωριό, το νησί ή τη γιορτή όπου γεννήθηκε το φαγητό. 2) Κάρτα υλικών: όλα τα υλικά με ακριβείς ποσότητες. 3) 3-4 κομβικά στάδια εκτέλεσης, με κοντινά πλάνα υφής, ζύμωσης, τσιγαρίσματος ή ψησίματος, και θερμοκρασία ή χρόνο όπου χρειάζεται. 4) Μυστικό επιτυχίας & σερβίρισμα: το κόλπο της γιαγιάς και πώς σερβίρεται.",
+      "musicMoodTag": "acoustic warm",
+      "basedOn": "gastronomy-16-9",
+      "channelName": "Ελλάδα στο Πιάτο",
+      "defaultSubtitleStyle": "cinematic-box",
+      "defaultVisualEffect": "none",
+      "defaultTransitionSfx": "cinematic-hit",
+      "logoUrl": "/assets/logo-ba06dc10a846d011.png?v=1796243553851",
+      "logoPosition": "top-right",
+      "width": 1920,
+      "height": 1080,
+      "fps": 30
+    }
+  ]
+}

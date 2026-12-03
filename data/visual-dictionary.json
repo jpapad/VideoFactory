@@ -1,0 +1,64 @@
+{
+  "terms": [
+    {
+      "id": "seed-xinomyzithra",
+      "term": "ξινομυζήθρα",
+      "aliases": [],
+      "description": "creamy, slightly crumbly snow-white fresh Greek sheep's milk cheese"
+    },
+    {
+      "id": "seed-dakos",
+      "term": "ντάκος",
+      "aliases": ["παξιμάδι"],
+      "description": "round rustic Cretan dark barley rusk bread"
+    },
+    {
+      "id": "seed-kavourmas",
+      "term": "καβουρμάς",
+      "aliases": [],
+      "description": "traditional Greek slow-cooked spiced cured beef chunks with rendered fat"
+    },
+    {
+      "id": "seed-trachanas",
+      "term": "τραχανάς",
+      "aliases": [],
+      "description": "traditional Greek sun-dried fermented wheat and sour milk pasta pebbles"
+    },
+    {
+      "id": "seed-fyllo-krousta",
+      "term": "φύλλο κρούστας",
+      "aliases": [],
+      "description": "paper-thin golden crispy Greek phyllo pastry layers"
+    },
+    {
+      "id": "seed-tsigarizo",
+      "term": "τσιγαρίζω",
+      "aliases": [],
+      "description": "sautéing finely chopped aromatics in shimmering olive oil inside a heavy pan"
+    },
+    {
+      "id": "seed-kolokythoanthoi",
+      "term": "κολοκυθοανθοί",
+      "aliases": [],
+      "description": "delicate bright orange-yellow zucchini blossoms, gently folded and stuffed"
+    },
+    {
+      "id": "seed-chylopites",
+      "term": "χυλοπίτες",
+      "aliases": [],
+      "description": "short flat square-cut rustic Greek egg noodles with a matte surface"
+    },
+    {
+      "id": "seed-stamnagathi",
+      "term": "σταμναγκάθι",
+      "aliases": [],
+      "description": "wild spiny Cretan chicory greens with small jagged dark-green leaves"
+    },
+    {
+      "id": "seed-graviera",
+      "term": "γραβιέρα",
+      "aliases": [],
+      "description": "golden-yellow aged Greek graviera cheese wedge with tiny eyes and a natural rind"
+    }
+  ]
+}
