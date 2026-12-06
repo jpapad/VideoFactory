@@ -7,6 +7,7 @@ import type {
 } from "../types/episode";
 import type { GeneratedAudio } from "./api-client";
 import { clampSceneSeconds } from "./timing";
+import { voiceKey } from "./voices";
 
 export type EditableSceneFields = Pick<
   Scene,
@@ -17,6 +18,7 @@ export type EditableSceneFields = Pick<
   | "motionType"
   | "imagePrompt"
   | "overlayCard"
+  | "voiceId"
 >;
 
 /** Οι ρυθμίσεις εμφάνισης του επεισοδίου. undefined = το default του καναλιού. */
@@ -53,6 +55,8 @@ export type EpisodeAction =
     }
   | { type: "set-seo"; seo: EpisodeSeo | undefined }
   | { type: "set-look"; patch: Partial<EpisodeLookFields> }
+  /** Φωνή αφήγησης του επεισοδίου· undefined = η φωνή του καναλιού. */
+  | { type: "set-voice"; voiceId: string | undefined }
   | {
       type: "update-music";
       patch: Partial<
@@ -64,6 +68,8 @@ export type EpisodeAction =
       id: string;
       audio: GeneratedAudio;
       sourceText: string;
+      /** Η φωνή που ζητήθηκε (undefined = ELEVENLABS_VOICE_ID). Μένει στο audioMeta. */
+      voiceId?: string;
     };
 
 function withScenes(episode: Episode, scenes: Scene[]): Episode {
@@ -166,6 +172,12 @@ export function episodeReducer(
       music.duckingVolume = Math.min(music.duckingVolume, music.volume);
       return { ...episode, backgroundMusic: music };
     }
+    case "set-voice": {
+      const voiceId = action.voiceId?.trim() || undefined;
+      const { voiceId: _previous, ...rest } = episode;
+      void _previous;
+      return voiceId ? { ...rest, voiceId } : rest;
+    }
     case "audio-generated":
       return mapScene(episode, action.id, (s) => ({
         ...s,
@@ -174,6 +186,7 @@ export function episodeReducer(
           durationInSeconds: action.audio.durationInSeconds,
           sourceText: action.sourceText,
           provider: action.audio.provider,
+          voiceId: voiceKey(action.voiceId),
         },
         durationInSeconds: s.isDurationManual
           ? s.durationInSeconds

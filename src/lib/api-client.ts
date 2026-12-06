@@ -1,13 +1,17 @@
 import type {
   ChannelPreset,
+  DurationTargetId,
   Episode,
   PresetId,
+  StoryBlueprint,
   TtsProvider,
 } from "../types/episode";
 import type {
   PronunciationRule,
   PronunciationRuleInput,
 } from "../types/pronunciation";
+import type { BrainstormResult } from "./brainstorm";
+import type { VoiceOption } from "./voices";
 import type { EpisodeSummary } from "./episode-library";
 import type { EpisodePack } from "./episode-pack";
 import type {
@@ -72,19 +76,72 @@ export interface GeneratedAudio {
   audioUrl: string;
   durationInSeconds: number;
   provider: TtsProvider;
+  /** Η φωνή που ζητήθηκε ("" = ELEVENLABS_VOICE_ID). Λείπει σε παλιές απαντήσεις. */
+  voiceId?: string;
 }
 
 export async function generateSceneAudio(
   sceneId: string,
   ttsText: string,
-  options: { voiceId?: string; signal?: AbortSignal } = {},
+  options: { voiceId?: string; force?: boolean; signal?: AbortSignal } = {},
 ): Promise<GeneratedAudio> {
   const response = await sendJson(
     "/api/scenes/audio",
     "POST",
-    { sceneId, ttsText, voiceId: options.voiceId || undefined },
+    {
+      sceneId,
+      ttsText,
+      voiceId: options.voiceId || undefined,
+      ...(options.force ? { force: true } : {}),
+    },
     options.signal,
   );
+  return response.json();
+}
+
+export interface VoiceList {
+  voices: VoiceOption[];
+  /** "account": οι φωνές του λογαριασμού ElevenLabs· "builtin": η λίστα της εφαρμογής. */
+  source: "account" | "builtin";
+  /** Υπάρχει ELEVENLABS_API_KEY: ο ήχος θα είναι πραγματική φωνή. */
+  hasElevenLabs: boolean;
+  /** Υπάρχει ELEVENLABS_VOICE_ID ως default. */
+  hasDefaultVoice: boolean;
+  /** Πόσες ελληνικές φωνές υπάρχουν στη λίστα. */
+  greekCount?: number;
+  notice?: string;
+}
+
+export interface VoicePreviewAudio {
+  blob: Blob;
+  provider: TtsProvider;
+  /** Ο server το είχε ήδη: δεν έγινε νέα κλήση στο ElevenLabs. */
+  cached: boolean;
+}
+
+/** Το ελληνικό δείγμα μιας φωνής, για ακρόαση στον browser. Δεν αγγίζει τις σκηνές. */
+export async function fetchVoicePreview(
+  voiceId: string | undefined,
+  signal?: AbortSignal,
+): Promise<VoicePreviewAudio> {
+  const response = await sendJson(
+    "/api/voices/preview",
+    "POST",
+    voiceId ? { voiceId } : {},
+    signal,
+  );
+  return {
+    blob: await response.blob(),
+    provider:
+      response.headers.get("x-tts-provider") === "elevenlabs"
+        ? "elevenlabs"
+        : "placeholder",
+    cached: response.headers.get("x-preview-cache") === "hit",
+  };
+}
+
+export async function fetchVoices(): Promise<VoiceList> {
+  const response = await request("/api/voices", { cache: "no-store" });
   return response.json();
 }
 
@@ -185,6 +242,9 @@ export async function generateEpisode(
     presetId: PresetId;
     sceneCount: number;
     recipe?: RecipeData;
+    durationTarget?: DurationTargetId;
+    blueprint?: StoryBlueprint;
+    referenceText?: string;
   },
   signal: AbortSignal,
 ): Promise<{ pack: EpisodePack; provider: string; model: string }> {
@@ -194,6 +254,19 @@ export async function generateEpisode(
     body,
     signal,
   );
+  return response.json();
+}
+
+/** «Τι θα ήθελες να δημιουργήσεις;»: 6 προτάσεις επεισοδίων (με LLM ή τοπικές). */
+export async function brainstormIdeas(
+  body: {
+    categoryPrompt: string;
+    presetId?: PresetId;
+    excludeTitles?: string[];
+  },
+  signal: AbortSignal,
+): Promise<BrainstormResult> {
+  const response = await sendJson("/api/brainstorm", "POST", body, signal);
   return response.json();
 }
 

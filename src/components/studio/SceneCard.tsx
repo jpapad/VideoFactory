@@ -15,12 +15,15 @@ import { FieldLabel, IconButton } from "./ui";
 export const SceneCard = memo(function SceneCard({
   scene,
   preset,
+  episodeVoiceId,
   isLast,
   dispatch,
   onPreview,
 }: {
   scene: Scene;
   preset: ChannelPreset;
+  /** Η φωνή του επεισοδίου· η σκηνή την κληρονομεί αν δεν έχει δική της. */
+  episodeVoiceId?: string;
   isLast: boolean;
   dispatch: Dispatch<EpisodeAction>;
   onPreview: (sceneId: string) => void;
@@ -155,10 +158,12 @@ export const SceneCard = memo(function SceneCard({
 
         <SceneAudioField
           scene={scene}
-          voiceId={preset.defaultVoiceId}
-          onGenerated={(audio, sourceText) =>
-            dispatch({ type: "audio-generated", id, audio, sourceText })
+          episodeVoiceId={episodeVoiceId}
+          preset={preset}
+          onGenerated={(audio, sourceText, voiceId) =>
+            dispatch({ type: "audio-generated", id, audio, sourceText, voiceId })
           }
+          onVoiceChange={(voiceId) => edit({ voiceId })}
         />
       </div>
     </li>

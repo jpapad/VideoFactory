@@ -63,6 +63,7 @@ import { HelpGuideContext, HelpPopover } from "./HelpPopover";
 import { PronunciationDialog } from "./PronunciationDialog";
 import { UserGuideDrawer } from "./UserGuideDrawer";
 import { VisualDictionaryDialog } from "./VisualDictionaryDialog";
+import { NarrationVoicePanel } from "./NarrationVoicePanel";
 import { SceneCard } from "./SceneCard";
 import { ScriptImportDialog } from "./ScriptImportDialog";
 import { SeoPanel } from "./SeoPanel";
@@ -126,7 +127,9 @@ const BatchStatus = ({
       <div className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-panel p-3">
         <LoaderCircle className="size-4 animate-spin text-accent" aria-hidden />
         <span role="status" className="min-w-0 flex-1 text-sm">
-          Ήχος: {state.done}/{state.total} σκηνές… «{state.current}»
+          {state.force
+            ? `Αναγέννηση ήχου ${state.done + 1}/${state.total}… «${state.current}»`
+            : `Ήχος: ${state.done}/${state.total} σκηνές… «${state.current}»`}
         </span>
         <Button onClick={onCancel}>Ακύρωση</Button>
       </div>
@@ -135,7 +138,9 @@ const BatchStatus = ({
   const messages = {
     done: (
       <Note tone="ok" icon={<CircleCheck aria-hidden />}>
-        Έτοιμος ο ήχος για {state.status === "done" ? state.total : 0} σκηνές.
+        {state.status === "done" && state.force
+          ? `Ξαναφτιάχτηκε ο ήχος σε ${state.total} σκηνές. Εικόνες και κάρτες έμειναν ίδιες.`
+          : `Έτοιμος ο ήχος για ${state.status === "done" ? state.total : 0} σκηνές.`}
       </Note>
     ),
     cancelled: (
@@ -198,7 +203,7 @@ const StudioView = ({
   const batch = useBatchAudio({
     episode,
     rules,
-    voiceId: preset.defaultVoiceId,
+    preset,
     dispatch,
   });
 
@@ -625,6 +630,7 @@ const StudioView = ({
                   key={selectedScene.id}
                   scene={selectedScene}
                   preset={preset}
+                  episodeVoiceId={episode.voiceId}
                   isLast={selectedScene.order === episode.scenes.length - 1}
                   dispatch={dispatch}
                   onPreview={playFromScene}
@@ -688,6 +694,14 @@ const StudioView = ({
                       ? `Generate All Audio · ${batch.pending} ${batch.pending === 1 ? "σκηνή" : "σκηνές"}`
                       : "Όλος ο ήχος είναι έτοιμος"}
                   </Button>
+                  <NarrationVoicePanel
+                    episode={episode}
+                    preset={preset}
+                    rules={rules}
+                    running={running}
+                    dispatch={dispatch}
+                    onRegenerateAll={() => void batch.start({ force: true })}
+                  />
                 </section>
                 <MusicPanel
                   music={episode.backgroundMusic}

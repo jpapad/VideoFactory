@@ -48,6 +48,7 @@ import type {
 } from "@/types/episode";
 import { WithHelp } from "./HelpPopover";
 import { Modal } from "./Modal";
+import { useVoices, VoiceSelect } from "./VoiceSelect";
 import { Button, FieldLabel, Note } from "./ui";
 
 export type PresetEditorMode =
@@ -207,6 +208,7 @@ export const PresetEditorDialog = ({
       : toInput(mode.preset, false),
   );
   const [error, setError] = useState<string | null>(null);
+  const { voices } = useVoices();
   const [saving, setSaving] = useState(false);
   const [logoBusy, setLogoBusy] = useState(false);
   const [logoError, setLogoError] = useState<string | null>(null);
@@ -872,26 +874,16 @@ export const PresetEditorDialog = ({
                 onChange={(event) => set({ musicMoodTag: event.target.value })}
               />
             </div>
-            <div>
-              <FieldLabel
-                htmlFor="preset-voice"
-                hint="κενό = ELEVENLABS_VOICE_ID"
-              >
-                Φωνή ElevenLabs (voice ID)
-              </FieldLabel>
-              <input
-                id="preset-voice"
-                className="field min-h-11 font-mono"
-                maxLength={64}
-                autoComplete="off"
-                value={draft.defaultVoiceId ?? ""}
-                onChange={(event) =>
-                  set({
-                    defaultVoiceId: event.target.value.trim() || undefined,
-                  })
-                }
-              />
-            </div>
+            <VoiceSelect
+              id="preset-voice"
+              label="Προεπιλεγμένη φωνή καναλιού"
+              hint="περνά και στο Duplicate"
+              value={draft.defaultVoiceId}
+              inheritLabel="Από το .env.local (ELEVENLABS_VOICE_ID)"
+              voices={voices}
+              onChange={(defaultVoiceId) => set({ defaultVoiceId })}
+              preview={{ inheritedVoiceId: undefined }}
+            />
           </div>
         </div>
 

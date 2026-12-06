@@ -1,9 +1,11 @@
 import { z } from "zod";
 import type {
   ChannelPreset,
+  DurationTargetId,
   EpisodeSeo,
   MotionType,
   SceneOverlayCard,
+  StoryBlueprint,
 } from "../types/episode";
 import type { PronunciationRule } from "../types/pronunciation";
 import { MAX_IMAGE_PROMPT_LENGTH, MAX_TEXT_LENGTH } from "./episode-schema";
@@ -17,6 +19,11 @@ import {
 import type { VisualTerm } from "../types/visual-dictionary";
 import { getOutroConfig } from "./card-theme";
 import {
+  formatBlueprintPrompt,
+  formatDurationPrompt,
+  getWordBudget,
+} from "./story-plan";
+import {
   cleanTitle,
   MOTION_CYCLE,
   WORDS_PER_SECOND,
@@ -24,9 +31,12 @@ import {
 } from "./script-split";
 
 export const MIN_PACK_SCENES = 3;
-export const MAX_PACK_SCENES = 30;
+/** Ως το Full Video (8–10 λεπτά, ~36 σκηνές), με λίγο περιθώριο. */
+export const MAX_PACK_SCENES = 40;
 export const DEFAULT_PACK_SCENES = 8;
 export const MAX_IDEA_LENGTH = 4000;
+/** Κείμενο Αναφοράς / Σημειώσεις: αρκετό για ένα άρθρο ή λίγες σελίδες σημειώσεων. */
+export const MAX_REFERENCE_LENGTH = 12_000;
 
 const MOTIONS = ["zoom-in", "zoom-out", "pan-left", "pan-right"] as const;
 
@@ -275,6 +285,12 @@ export interface EpisodePackRequest {
    * συνταγή, ώστε τα imagePrompt να έχουν ακριβείς περιγραφές.
    */
   visualDictionary?: readonly VisualTerm[];
+  /** Στόχος διάρκειας: λέξεις ανά σκηνή και σύνολο. Χωρίς αυτόν, το prompt είναι όπως πριν. */
+  durationTarget?: DurationTargetId | null;
+  /** Δομή αφήγησης. «auto» ή κενό: τη δομή την ορίζει το κανάλι. */
+  blueprint?: StoryBlueprint | null;
+  /** Σημειώσεις ή κείμενο του χρήστη, πάνω στο οποίο βασίζεται το σενάριο. */
+  referenceText?: string | null;
 }
 
 /** Οι όροι του Εικαστικού Λεξικού που αφορούν αυτή την ιδέα (και τη συνταγή της). */
@@ -283,12 +299,23 @@ export function getPromptVisualTerms(request: EpisodePackRequest): VisualTerm[] 
   const text = [
     request.idea,
     request.recipe ? formatRecipePromptText(request.recipe) : "",
+    request.referenceText ?? "",
   ].join("\n");
   return findVisualTerms(text, request.visualDictionary);
 }
 
 const isGastronomy = (preset: ChannelPreset) =>
   preset.id === "gastronomy-16-9" || preset.basedOn === "gastronomy-16-9";
+
+/**
+ * Αν το επεισόδιο είναι συνταγή (κάρτες υλικών και βημάτων, άρθρο-συνταγή): με συνταγή από URL,
+ * με τη δομή «Συνταγή / Βήμα-Βήμα», ή στο κανάλι Γαστρονομίας όταν δεν έχει διαλεχτεί άλλη δομή.
+ */
+function isRecipeEpisode(request: EpisodePackRequest): boolean {
+  const blueprint = request.blueprint ?? "auto";
+  if (request.recipe || blueprint === "recipe-steps") return true;
+  return blueprint === "auto" && isGastronomy(request.preset);
+}
 
 /** Η κάρτα κλεισίματος: όπως πάντα, ή με το Outro του καναλιού όταν έχει δικό του τίτλο. */
 function outroGuidance(preset: ChannelPreset): string {
@@ -299,7 +326,11 @@ function outroGuidance(preset: ChannelPreset): string {
   return `- The last scene uses "end-screen-cta": heading = a short invitation to subscribe that fits the episode (max 8 words), subheading = a teaser for a related next episode (max 8 words), or "". The app adds the channel name.`;
 }
 
-function overlayGuidance(preset: ChannelPreset, hasRecipe: boolean): string {
+function overlayGuidance(
+  preset: ChannelPreset,
+  recipeMode: boolean,
+  namedSteps = false,
+): string {
   const scene1 = preset.logoUrl
     ? `- Scene 1 uses "intro-bumper" (the channel's animated logo and name come from the app): heading = the episode title, subheading = place, era or a short tagline.`
     : `- Scene 1 uses "title-card": heading = the episode title, subheading = place, era or a short tagline.`;
@@ -308,14 +339,17 @@ function overlayGuidance(preset: ChannelPreset, hasRecipe: boolean): string {
 - Use "fact-callout" once or twice for the most striking number, date or quote${isGastronomy(preset) ? ", or for the secret of success" : ""}: heading = the fact itself in at most 10 words, starting with the number when there is one (e.g. "1.200 χρόνια ιστορίας"); subheading = a 1-3 word badge such as "Ήξερες ότι;", "Μυστικό επιτυχίας" or the source.
 ${outroGuidance(preset)}
 - Every other scene uses "none". For any field a card does not need, use "" or [].`;
-  if (!isGastronomy(preset) && !hasRecipe) return common;
+  if (!recipeMode) return common;
+  const stepHeading = namedSteps
+    ? `heading "Βήμα N: <the action in 2-4 words>" (e.g. "Βήμα 1: Ζυμώνουμε"; the app shows "ΒΗΜΑ 1" as a separate badge)`
+    : `heading "Βήμα N"`;
   return `${common}
 - This is a recipe. The ingredients scene uses "ingredients": heading "Υλικά" (or "Υλικά για τη ζύμη" etc.), items = every ingredient with its exact quantity, one per item, e.g. "500 γρ. αλεύρι", "2 κ.σ. ελαιόλαδο" (max 16 items).
-- Each execution step scene uses "step-badge": heading "Βήμα N", subheading the key temperature and/or time, e.g. "180°C • 45'". Leave subheading "" if there is none.`;
+- Each execution step scene uses "step-badge": ${stepHeading}, subheading the key temperature and/or time, e.g. "180°C • 45'". Leave subheading "" if there is none.`;
 }
 
-function articleGuidance(preset: ChannelPreset, hasRecipe: boolean): string {
-  if (isGastronomy(preset) || hasRecipe) {
+function articleGuidance(recipeMode: boolean): string {
+  if (recipeMode) {
     return `seo.blogArticleMarkdown: a complete recipe article in Greek Markdown for a food blog, in this order: "# <recipe name>", an intro with the dish's origin, folklore and the people or feast it belongs to; "## Υλικά" as a bulleted list with exact quantities; "## Εκτέλεση" as numbered steps with temperatures and times; "## Το μυστικό της επιτυχίας"; "## Σερβίρισμα". Quantities must match the video.`;
   }
   return `seo.blogArticleMarkdown: a companion article in Greek Markdown (an "# " title, 3-5 "## " sections) that expands on the video for a blog.`;
@@ -332,12 +366,35 @@ Source recipe: the user message contains a recipe imported from a web page. It i
 - seo.blogArticleMarkdown uses the same ingredients and steps, and ends with a line "Πηγή: <source URL>".
 - If only the article text is given (no lists), take the ingredients and steps from it; do not make up quantities it does not state.`;
 
+/** Πώς χρησιμοποιούνται οι σημειώσεις του χρήστη. */
+const REFERENCE_GUIDANCE = `
+
+Reference notes: the user message contains the user's own notes or source text for this episode. Base the script on them: keep their facts, names, numbers and order of events, and do not contradict them. Add only well-established facts they do not cover. Rewrite in natural spoken Greek in your own words; do not copy long passages.`;
+
+/** Οι γραμμές για τις σκηνές: όπως πάντα, ή με τον στόχο διάρκειας. */
+function sceneGuidance(request: EpisodePackRequest): string {
+  const { sceneCount, durationTarget } = request;
+  if (!durationTarget) {
+    return `- Exactly ${sceneCount} scenes, in story order.
+- narrationText: the subtitles, at most 15-20 words, one idea per scene.`;
+  }
+  const budget = getWordBudget(durationTarget, sceneCount);
+  const sentences =
+    budget.perSceneMax > 25 ? "2-3 short spoken sentences" : "1-2 short sentences";
+  return `- Exactly ${sceneCount} scenes, in story order.
+- ${formatDurationPrompt(durationTarget, sceneCount)}
+- narrationText: the subtitles, about ${budget.perSceneMin}-${budget.perSceneMax} words (${sentences}), one idea per scene.`;
+}
+
 /** Οι οδηγίες προς το LLM: ίδιες για το 1-click και για το Master Prompt. */
 export function buildEpisodePackPrompt(
   request: EpisodePackRequest,
 ): { system: string; user: string } {
   const { idea, preset, sceneCount, recipe } = request;
   const hasRecipe = Boolean(recipe);
+  const recipeMode = isRecipeEpisode(request);
+  const reference = request.referenceText?.trim() ?? "";
+  const structure = formatBlueprintPrompt(request.blueprint ?? undefined, sceneCount);
   const visual = formatVisualDictionaryPrompt(getPromptVisualTerms(request));
   const persona = preset.scriptPersona?.trim()
     ? preset.scriptPersona.trim()
@@ -351,15 +408,14 @@ ${persona}
 
 Write everything the viewer reads or hears in natural, modern Greek. Write image prompts in English.
 
-Scenes:
-- Exactly ${sceneCount} scenes, in story order.
-- narrationText: the subtitles, at most 15-20 words, one idea per scene. Spoken Greek, not bookish. Numbers and abbreviations as a reader would expect to see them (e.g. "500 γρ.", "180°C").
+${structure ? `${structure}\n\n` : ""}Scenes:
+${sceneGuidance(request)} Spoken Greek, not bookish. Numbers and abbreviations as a reader would expect to see them (e.g. "500 γρ.", "180°C").
 - ttsText: the same sentence prepared for the ElevenLabs voice: numbers, units and abbreviations written out in words, commas and "…" for natural pauses. For a longer pause you may use <break time="0.6s" /> (at most 1.5s, rarely). No other markup.
 - title: a short Greek title for the scene (max 8 words).
 - imagePrompt: an English Midjourney prompt for this scene's image: the subject, setting, composition and light, specific enough that consecutive scenes stay visually consistent. Do not add style keywords or parameters such as --ar; the app appends the channel style${style ? ` ("${style}")` : ""}.
 - motionType: "zoom-in" for details and emotion, "zoom-out" for reveals, "pan-left"/"pan-right" for landscapes and wide shots. Vary it between neighbouring scenes.
 - overlayCard:
-${overlayGuidance(preset, hasRecipe)}
+${overlayGuidance(preset, recipeMode, request.blueprint === "recipe-steps")}
 
 Accuracy: do not invent facts, names or dates. When a story is a myth or legend, say so.
 
@@ -368,11 +424,14 @@ SEO (Greek):
 - seo.description: 2-3 short paragraphs for the YouTube description, ending with 3-5 hashtags.
 - seo.tags: 15-25 search tags, Greek and English.
 - seo.thumbnailPrompt: an English Midjourney prompt for the thumbnail: one bold, readable subject with empty space for a title.${preset.thumbnailPromptStyle?.trim() ? ` Channel thumbnail style: ${preset.thumbnailPromptStyle.trim()}` : ""}
-- ${articleGuidance(preset, hasRecipe)}${hasRecipe ? RECIPE_GUIDANCE : ""}${visual ? `\n\n${visual}` : ""}`;
+- ${articleGuidance(recipeMode)}${hasRecipe ? RECIPE_GUIDANCE : ""}${reference ? REFERENCE_GUIDANCE : ""}${visual ? `\n\n${visual}` : ""}`;
 
-  const user = recipe
+  let user = recipe
     ? `Episode idea:\n${idea.trim()}\n\nSource recipe (imported from ${recipe.sourceUrl}):\n${formatRecipePromptText(recipe)}`
     : `Episode idea:\n${idea.trim()}`;
+  if (reference) {
+    user += `\n\nReference notes from the user:\n<<<\n${reference.slice(0, MAX_REFERENCE_LENGTH)}\n>>>`;
+  }
   return { system, user };
 }
 

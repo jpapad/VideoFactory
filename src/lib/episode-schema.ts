@@ -20,6 +20,9 @@ import {
 } from "./overlay";
 import { MAX_SCENE_SECONDS } from "./timing";
 import { CARD_THEME_IDS } from "./card-theme";
+import { VOICE_ID_PATTERN } from "./voices";
+
+const voiceIdField = z.string().regex(VOICE_ID_PATTERN, "Μη έγκυρο voice ID");
 
 export const MAX_TEXT_LENGTH = 5000;
 export const MAX_IMAGE_PROMPT_LENGTH = 2000;
@@ -70,10 +73,12 @@ export const sceneSchema = z.object({
       durationInSeconds: z.number().positive(),
       sourceText: z.string(),
       provider: z.enum(["elevenlabs", "placeholder"]),
+      voiceId: z.union([z.literal(""), voiceIdField]).optional(),
     })
     .optional(),
   durationInSeconds: z.number().positive().max(MAX_SCENE_SECONDS),
   isDurationManual: z.boolean().optional(),
+  voiceId: voiceIdField.optional(),
 }) satisfies z.ZodType<Scene>;
 
 const volumeSchema = z.number().min(0).max(1);
@@ -121,6 +126,7 @@ export const episodeSchema = z.object({
   seo: episodeSeoSchema.optional(),
   subtitleStyleOverride: subtitleStyleSchema.optional(),
   cardThemeOverride: z.enum(CARD_THEME_IDS).optional(),
+  voiceId: voiceIdField.optional(),
   visualEffect: visualEffectSchema.optional(),
   showProgressBar: z.boolean().optional(),
   watermarkText: z.string().max(MAX_WATERMARK_LENGTH).optional(),

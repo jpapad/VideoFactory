@@ -51,6 +51,21 @@ export type CardThemeId =
   | "high-contrast-alert"
   | "clean-light";
 
+/** Στόχος διάρκειας της Δημιουργίας από Ιδέα (σκηνές και λέξεις: lib/story-plan.ts). */
+export type DurationTargetId =
+  | "short-45s"
+  | "extended-90s"
+  | "minidoc-4m"
+  | "full-8m";
+
+/** Δομή αφήγησης (Blueprint) της Δημιουργίας από Ιδέα. «auto»: όπως ορίζει το κανάλι. */
+export type StoryBlueprint =
+  | "auto"
+  | "fairytale"
+  | "myth-vs-truth"
+  | "fact-explainer"
+  | "recipe-steps";
+
 /** Η κάρτα κλεισίματος (end-screen-cta) του καναλιού. */
 export interface OutroConfig {
   /** Η Δημιουργία από Ιδέα βάζει πάντα κάρτα κλεισίματος στην τελευταία σκηνή. */
@@ -102,7 +117,10 @@ export interface ChannelPreset {
   placeholderMotif: PlaceholderMotif;
   /** Μπαίνει στο τέλος κάθε Midjourney prompt, για ενιαίο ύφος εικόνων. */
   midjourneyStyleSuffix?: string;
-  /** Φωνή ElevenLabs του καναλιού· αλλιώς ELEVENLABS_VOICE_ID. */
+  /**
+   * Προεπιλεγμένη φωνή ElevenLabs του καναλιού· αλλιώς ELEVENLABS_VOICE_ID. Ένα επεισόδιο ή
+   * μια σκηνή μπορούν να ορίσουν άλλη (lib/voices.ts: resolveVoice).
+   */
   defaultVoiceId?: string;
   /** Οδηγίες ύφους και δομής για τη δημιουργία σεναρίου από ιδέα. */
   scriptPersona?: string;
@@ -142,6 +160,11 @@ export interface SceneAudioMeta {
   durationInSeconds: number;
   sourceText: string;
   provider: TtsProvider;
+  /**
+   * Η φωνή που ζητήθηκε: voice ID, ή "" για το ELEVENLABS_VOICE_ID. Λείπει σε ήχο που φτιάχτηκε
+   * πριν υπάρξει η επιλογή φωνής.
+   */
+  voiceId?: string;
 }
 
 export type OverlayCardType =
@@ -189,6 +212,8 @@ export interface Scene {
   durationInSeconds: number;
   /** true όταν ο χρήστης όρισε διάρκεια με το χέρι· τότε το νέο audio δεν την αλλάζει. */
   isDurationManual?: boolean;
+  /** Άλλη φωνή μόνο γι' αυτή τη σκηνή (π.χ. διάλογος). Κενό: η φωνή του επεισοδίου. */
+  voiceId?: string;
 }
 
 /** Μουσική υπόκρουση σε όλο το επεισόδιο, που χαμηλώνει αυτόματα όσο μιλά ο αφηγητής. */
@@ -233,6 +258,8 @@ export interface Episode {
   subtitleStyleOverride?: SubtitleStyleId;
   /** Στυλ καρτών μόνο γι' αυτό το επεισόδιο. */
   cardThemeOverride?: CardThemeId;
+  /** Φωνή αφήγησης του επεισοδίου. Κενό: η προεπιλεγμένη φωνή του καναλιού. */
+  voiceId?: string;
   visualEffect?: VisualEffectId;
   /** Λεπτή μπάρα προόδου. Default: ναι στα 9:16, όχι στα 16:9. */
   showProgressBar?: boolean;

@@ -7,9 +7,12 @@ import {
 import { synthesizePlaceholder } from "./placeholder";
 
 export interface SceneAudio {
+  /** Με ?v=<χρόνος>: κάθε νέα εγγραφή έχει άλλο URL, ώστε browser και Player να μην παίζουν τον παλιό. */
   audioUrl: string;
   durationInSeconds: number;
   provider: TtsProvider;
+  /** Η φωνή που ζητήθηκε ("" = ELEVENLABS_VOICE_ID ή δοκιμαστικός τόνος). */
+  voiceId: string;
 }
 
 export async function createSceneAudio(
@@ -33,5 +36,6 @@ export async function createSceneAudio(
     audioUrl,
     durationInSeconds: speech.durationInSeconds,
     provider: speech.provider,
+    voiceId: credentials && voiceId ? voiceId : "",
   };
 }

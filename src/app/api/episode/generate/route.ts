@@ -3,8 +3,10 @@ import {
   DEFAULT_PACK_SCENES,
   MAX_IDEA_LENGTH,
   MAX_PACK_SCENES,
+  MAX_REFERENCE_LENGTH,
   MIN_PACK_SCENES,
 } from "@/lib/episode-pack";
+import { DURATION_TARGET_IDS, STORY_BLUEPRINTS } from "@/lib/story-plan";
 import { presetIdSchema } from "@/lib/episode-schema";
 import { recipeSchema } from "@/lib/recipe";
 import { generateEpisodePack } from "@/server/episode-generate";
@@ -31,6 +33,19 @@ const bodySchema = z.object({
     .default(DEFAULT_PACK_SCENES),
   /** Συνταγή από /api/recipe/fetch-url: περνά αυτούσια στο prompt. */
   recipe: recipeSchema.optional(),
+  /** Στόχος διάρκειας: λέξεις ανά σκηνή και συνολικά. */
+  durationTarget: z.enum(DURATION_TARGET_IDS).optional(),
+  /** Δομή αφήγησης· «auto» = όπως ορίζει το κανάλι. */
+  blueprint: z.enum(STORY_BLUEPRINTS).default("auto"),
+  /** Κείμενο Αναφοράς / Σημειώσεις του χρήστη. */
+  referenceText: z
+    .string()
+    .trim()
+    .max(
+      MAX_REFERENCE_LENGTH,
+      `Το κείμενο αναφοράς έως ${MAX_REFERENCE_LENGTH} χαρακτήρες`,
+    )
+    .optional(),
 });
 
 /** GET -> { provider, model }: ποιο LLM θα χρησιμοποιηθεί, ή provider: null αν δεν υπάρχει κλειδί. */
@@ -47,16 +62,21 @@ export async function GET(request: Request) {
 }
 
 /**
- * POST { idea, presetId, sceneCount?, recipe? }
+ * POST { idea, presetId, sceneCount?, recipe?, durationTarget?, blueprint?, referenceText? }
  * -> { pack: { title, scenes, seo }, provider, model }
  */
 export async function POST(request: Request) {
   try {
     assertLocalRequest(request);
-    const { idea, presetId, sceneCount, recipe } = await parseJsonBody(
-      request,
-      bodySchema,
-    );
+    const {
+      idea,
+      presetId,
+      sceneCount,
+      recipe,
+      durationTarget,
+      blueprint,
+      referenceText,
+    } = await parseJsonBody(request, bodySchema);
     const preset = await requirePreset(presetId);
     return Response.json(
       await generateEpisodePack({
@@ -64,6 +84,9 @@ export async function POST(request: Request) {
         preset,
         sceneCount,
         recipe,
+        durationTarget,
+        blueprint,
+        referenceText: referenceText || undefined,
         signal: request.signal,
       }),
     );
