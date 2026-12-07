@@ -9,6 +9,7 @@ import {
 import { useState, type Dispatch } from "react";
 import type { EpisodeAction } from "@/lib/episode-reducer";
 import { getAudioStatus, getSceneTitle, getSpokenText, type AudioStatus } from "@/lib/scene";
+import { EFFECT_AXIS_LABELS, effectLabel, getSceneOverrides } from "@/lib/scene-effects";
 import {
   computeSceneTimeline,
   formatSceneSeconds,
@@ -23,6 +24,7 @@ import {
 } from "@/lib/voices";
 import type { ChannelPreset, Episode, Scene } from "@/types/episode";
 import type { PronunciationRule } from "@/types/pronunciation";
+import { SceneEffectsPanel } from "./EffectsFields";
 import { HelpPopover } from "./HelpPopover";
 import { Button, IconButton, Note } from "./ui";
 
@@ -201,6 +203,7 @@ export const SceneTimeline = ({
             const [audioLabel, audioTone] = AUDIO_BADGE[audio];
             const number = String(index + 1).padStart(2, "0");
             const audioSeconds = scene.audioMeta?.durationInSeconds;
+            const overrides = getSceneOverrides(scene);
             return (
               <li
                 key={scene.id}
@@ -288,6 +291,17 @@ export const SceneTimeline = ({
                         ? ` ${audioSeconds.toLocaleString("el-GR", { maximumFractionDigits: 1 })}″`
                         : ""}
                     </span>
+                    {overrides.length > 0 ? (
+                      <span
+                        className="rounded-[5px] bg-accent/14 px-1.5 py-0.5 text-[10.5px] font-semibold text-accent"
+                        data-custom-effects={overrides.join(" ")}
+                        title={`Δικά της εφέ: ${overrides
+                          .map((axis) => `${EFFECT_AXIS_LABELS[axis]}: ${effectLabel(axis, scene.effects![axis]!)}`)
+                          .join(" · ")}`}
+                      >
+                        ✦ Εφέ
+                      </span>
+                    ) : null}
                   </span>
                   {getSpokenText(scene) ? (
                     <span className="truncate text-[10.5px] text-muted" data-voice>
@@ -301,6 +315,15 @@ export const SceneTimeline = ({
           })}
         </ol>
       )}
+      {selected ? (
+        <SceneEffectsPanel
+          key={selected.id}
+          scene={selected}
+          index={selectedIndex}
+          episode={episode}
+          dispatch={dispatch}
+        />
+      ) : null}
       {scenes.some(
         (scene) => getTimelineAudioState(scene, episode, preset, rules) === "other-voice",
       ) ? (

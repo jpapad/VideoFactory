@@ -75,6 +75,10 @@ import { SceneCard } from "./SceneCard";
 import { ScriptImportDialog } from "./ScriptImportDialog";
 import { SeoPanel } from "./SeoPanel";
 import { StylePanel } from "./StylePanel";
+import { EpisodeEffectsPanel } from "./EffectsFields";
+import { BrandClipsPanel } from "./BrandClipsPanel";
+import { useBrandClips } from "@/hooks/useBrandClips";
+import { buildBrandClipsProps, resolveBrandClipSettings } from "@/lib/brand-clips";
 import { ThumbnailStudioModal } from "./ThumbnailStudioModal";
 import { Button, CopyButton, Note } from "./ui";
 
@@ -220,6 +224,28 @@ const StudioView = ({
     [episode.scenes, preset.fps],
   );
 
+  // Intro/Outro βίντεο: μόνο όσα είναι ενεργά και υπάρχουν στο public/assets/brand/.
+  const brandClipFiles = useBrandClips(preset.aspectRatio);
+  const introSetting = episode.brandClips?.intro ?? preset.brandClips?.intro;
+  const outroSetting = episode.brandClips?.outro ?? preset.brandClips?.outro;
+  const brandClips = useMemo(
+    () =>
+      buildBrandClipsProps(
+        resolveBrandClipSettings(
+          { brandClips: { intro: introSetting, outro: outroSetting } },
+          {},
+        ),
+        brandClipFiles.statuses,
+        preset.fps,
+      ),
+    [introSetting, outroSetting, brandClipFiles.statuses, preset.fps],
+  );
+  // Οι σκηνές ξεκινούν μετά το intro: εκεί πηγαίνει το seek σε σκηνή.
+  const introFramesRef = useRef(0);
+  useEffect(() => {
+    introFramesRef.current = brandClips?.intro?.durationInFrames ?? 0;
+  }, [brandClips]);
+
   // Το ref κρατά το onPreview σταθερό, ώστε το memo των SceneCard να έχει νόημα.
   const timelineRef = useRef(timeline);
   useEffect(() => {
@@ -228,7 +254,7 @@ const StudioView = ({
 
   const seekToScene = useCallback((sceneId: string) => {
     const entry = timelineRef.current.find((e) => e.scene.id === sceneId);
-    if (entry) playerRef.current?.seekTo(entry.from);
+    if (entry) playerRef.current?.seekTo(introFramesRef.current + entry.from);
   }, []);
 
   const playFromScene = useCallback(
@@ -686,6 +712,7 @@ const StudioView = ({
             episode={episode}
             preset={preset}
             timeline={timeline}
+            brandClips={brandClips}
             playerRef={playerRef}
             rules={rules}
             selectedSceneId={selectedScene?.id ?? null}
@@ -718,6 +745,7 @@ const StudioView = ({
                   scene={selectedScene}
                   preset={preset}
                   episodeVoiceId={episode.voiceId}
+                  episodeEffects={episode.effects}
                   isLast={selectedScene.order === episode.scenes.length - 1}
                   dispatch={dispatch}
                   onPreview={playFromScene}
@@ -733,7 +761,17 @@ const StudioView = ({
               </div>
             ),
             style: (
-              <StylePanel episode={episode} preset={preset} dispatch={dispatch} />
+              <div className="space-y-4">
+                <StylePanel episode={episode} preset={preset} dispatch={dispatch} />
+                <EpisodeEffectsPanel episode={episode} dispatch={dispatch} />
+                <BrandClipsPanel
+                  episode={episode}
+                  preset={preset}
+                  statuses={brandClipFiles.statuses}
+                  onRefresh={brandClipFiles.refresh}
+                  dispatch={dispatch}
+                />
+              </div>
             ),
             audio: (
               <>
@@ -802,6 +840,7 @@ const StudioView = ({
                 <ExportPanel
                   episode={episode}
                   preset={preset}
+                  brandClipStatuses={brandClipFiles.statuses}
                   onJumpToScene={jumpToScene}
                   onExported={onExported}
                 />

@@ -4,8 +4,11 @@ import type {
   EpisodeSeo,
   PresetId,
   Scene,
+  SceneEffects,
 } from "../types/episode";
 import type { GeneratedAudio } from "./api-client";
+import { normalizeBrandClips, type BrandClipKind } from "./brand-clips";
+import { normalizeEffects } from "./scene-effects";
 import { insertSceneAt, moveSceneTo } from "./scene-timeline";
 import { clampSceneSeconds } from "./timing";
 import { voiceKey } from "./voices";
@@ -69,6 +72,21 @@ export type EpisodeAction =
   | { type: "set-series"; seriesId: string | undefined }
   /** Φωνή αφήγησης του επεισοδίου· undefined = η φωνή του καναλιού. */
   | { type: "set-voice"; voiceId: string | undefined }
+  /**
+   * Εφέ εικόνας του επεισοδίου (π.χ. ένα Style Pack). Με patch αλλάζουν μόνο οι άξονες που δίνονται
+   * (undefined = όπως πάντα)· με null σβήνουν όλα.
+   */
+  | { type: "set-episode-effects"; patch: Partial<SceneEffects> | null }
+  /**
+   * Εφέ μιας σκηνής (override). undefined σε άξονα = κληρονομιά από το επεισόδιο· null = η σκηνή
+   * κληρονομεί τα πάντα.
+   */
+  | { type: "set-scene-effects"; id: string; patch: Partial<SceneEffects> | null }
+  /**
+   * Intro/Outro βίντεο του επεισοδίου: true/false, ή undefined = ό,τι ορίζει το κανάλι. Χωρίς
+   * τιμές το πεδίο σβήνεται, όπως στα παλιά επεισόδια.
+   */
+  | { type: "set-brand-clip"; kind: BrandClipKind; value: boolean | undefined }
   | {
       type: "update-music";
       patch: Partial<
@@ -98,6 +116,16 @@ function withSeries(episode: Episode, seriesId: string | null | undefined): Epis
   const { seriesId: _previous, ...rest } = episode;
   void _previous;
   return seriesId ? { ...rest, seriesId } : rest;
+}
+
+/** Τα εφέ μετά από ένα patch· χωρίς άξονες, το πεδίο δεν μένει καθόλου στο JSON. */
+function withEffects<T extends { effects?: SceneEffects }>(
+  target: T,
+  patch: Partial<SceneEffects> | null,
+): T {
+  const { effects: previous, ...rest } = target;
+  const effects = patch === null ? undefined : normalizeEffects({ ...previous, ...patch });
+  return (effects ? { ...rest, effects } : rest) as T;
 }
 
 function mapScene(
@@ -201,6 +229,15 @@ export function episodeReducer(
         if (next[key] === undefined) delete next[key];
       }
       return next;
+    }
+    case "set-episode-effects":
+      return withEffects(episode, action.patch);
+    case "set-scene-effects":
+      return mapScene(episode, action.id, (scene) => withEffects(scene, action.patch));
+    case "set-brand-clip": {
+      const { brandClips: previous, ...rest } = episode;
+      const brandClips = normalizeBrandClips({ ...previous, [action.kind]: action.value });
+      return brandClips ? { ...rest, brandClips } : rest;
     }
     case "update-music": {
       if (!episode.backgroundMusic) return episode;

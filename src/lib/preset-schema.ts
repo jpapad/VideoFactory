@@ -120,6 +120,10 @@ export const presetInputSchema = z.object({
       showLogo: z.boolean().optional(),
     })
     .optional(),
+  // Intro / Outro βίντεο (public/assets/brand/). Προαιρετικό: τα παλιά presets μένουν χωρίς clips.
+  brandClips: z
+    .object({ intro: z.boolean().optional(), outro: z.boolean().optional() })
+    .optional(),
 });
 
 export type PresetInput = z.infer<typeof presetInputSchema>;

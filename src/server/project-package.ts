@@ -27,6 +27,14 @@ import {
   type ProjectManifest,
 } from "../lib/project-package";
 import { computeSceneTimeline } from "../lib/scene-timeline";
+import { findMatchingStylePack } from "../lib/scene-effects";
+import {
+  BRAND_CLIP_KINDS,
+  BRAND_CLIPS_FOLDER,
+  brandClipsConfigSchema,
+  resolveBrandClipSettings,
+} from "../lib/brand-clips";
+import type { ProjectBrandClipsSummary } from "../lib/project-package";
 import { SERIES_ID_PATTERN } from "../lib/series";
 import { DEFAULT_PRESET_ID, findPreset, getPreset } from "../presets";
 import type { ChannelPreset, Episode, Scene } from "../types/episode";
@@ -190,6 +198,14 @@ export async function collectProjectPackage(id: string): Promise<ProjectPackage>
       ...(channel.defaultVoiceId ? { channelVoiceId: channel.defaultVoiceId } : {}),
       sceneVoiceIds,
     },
+    effects: {
+      episode: episode.effects ?? null,
+      stylePack: findMatchingStylePack(episode.effects)?.id ?? null,
+      sceneOverrides: Object.fromEntries(
+        scenes.filter((scene) => scene.effects).map((scene) => [scene.id, scene.effects!]),
+      ),
+    },
+    brandClips: brandClipsSummary(episode, channel),
     timeline: {
       totalSec: timeline.totalSec,
       estimated: timeline.estimated,
@@ -324,6 +340,10 @@ async function resolveImportedChannel(
       });
     }
   }
+  // Intro/Outro του καναλιού: μια άγνωστη τιμή (νεότερη έκδοση) απλώς αγνοείται.
+  const brandClips = brandClipsConfigSchema.parse(candidate.brandClips);
+  if (brandClips) candidate.brandClips = brandClips;
+  else delete candidate.brandClips;
   const parsed = channelPresetSchema.safeParse(candidate);
   if (!parsed.success) return fallback();
   const added = await customPresetsStore.update(({ presets }) => {
@@ -585,4 +605,19 @@ export async function importProjectPackage(
     );
   }
   return { episode: created, notes };
+}
+
+/** Η σύνοψη Intro/Outro του project.json: τι ισχύει και ποια αρχεία χρειάζονται. */
+function brandClipsSummary(
+  episode: Pick<Episode, "brandClips">,
+  channel: Pick<ChannelPreset, "brandClips">,
+): ProjectBrandClipsSummary {
+  const settings = resolveBrandClipSettings(episode, channel);
+  return {
+    episode: episode.brandClips ?? null,
+    resolved: { intro: settings.intro.enabled, outro: settings.outro.enabled },
+    expectedFiles: BRAND_CLIP_KINDS.filter((kind) => settings[kind].enabled).map(
+      (kind) => `${BRAND_CLIPS_FOLDER}/${kind}.mp4`,
+    ),
+  };
 }

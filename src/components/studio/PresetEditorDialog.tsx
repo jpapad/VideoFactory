@@ -1,4 +1,5 @@
 import { ImageUp, Save, Trash2, TriangleAlert } from "lucide-react";
+import { BRAND_CLIP_KINDS } from "@/lib/brand-clips";
 import { useRef, useState, type FormEvent } from "react";
 import { usePresets } from "@/hooks/usePresets";
 import { uploadLogo } from "@/lib/api-client";
@@ -89,6 +90,7 @@ function toInput(preset: ChannelPreset, duplicate: boolean): PresetInput {
     // Στυλ καρτών και Outro: και αυτά περνούν στο αντίγραφο (και από το αρχικό έτοιμο κανάλι).
     cardTheme: getDefaultCardTheme(preset),
     outroConfig: copyOutro(getOutroConfig(preset)),
+    brandClips: preset.brandClips ? { ...preset.brandClips } : undefined,
   };
 }
 
@@ -690,6 +692,37 @@ export const PresetEditorDialog = ({
           <p className="text-xs text-muted">
             Ο τίτλος της κάρτας κλεισίματος μιας σκηνής, όταν συμπληρωθεί,
             υπερισχύει του τίτλου του καναλιού.
+          </p>
+        </fieldset>
+
+        <fieldset className="space-y-2" data-brand-clips-fieldset>
+          <legend className="mb-1 text-sm font-bold">
+            <WithHelp topic="video-style">Intro & Outro βίντεο</WithHelp>
+          </legend>
+          {BRAND_CLIP_KINDS.map((kind) => (
+            <label
+              key={kind}
+              className="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm"
+            >
+              <input
+                id={`preset-brand-clip-${kind}`}
+                type="checkbox"
+                className="size-4 accent-accent"
+                checked={draft.brandClips?.[kind] === true}
+                onChange={(event) => {
+                  const next = { ...draft.brandClips, [kind]: event.target.checked || undefined };
+                  set({ brandClips: next.intro || next.outro ? next : undefined });
+                }}
+              />
+              {kind === "intro"
+                ? "Intro βίντεο στην αρχή κάθε επεισοδίου"
+                : "Outro βίντεο στο τέλος κάθε επεισοδίου"}
+            </label>
+          ))}
+          <p className="text-xs text-muted">
+            Από τα αρχεία public/assets/brand/intro.mp4 και outro.mp4 (ή intro-9x16.mp4 για
+            κάθετα κανάλια). Κάθε επεισόδιο μπορεί να το αλλάξει από την καρτέλα Στυλ· αν
+            λείπει το αρχείο, παραλείπεται.
           </p>
         </fieldset>
 

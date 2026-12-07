@@ -1,9 +1,11 @@
 import { z } from "zod";
+import { brandClipsConfigSchema } from "./brand-clips";
 import type {
   BackgroundMusic,
   Episode,
   EpisodeSeo,
   Scene,
+  SceneEffects,
   SceneOverlayCard,
   TransitionSfx,
 } from "../types/episode";
@@ -20,6 +22,13 @@ import {
 } from "./overlay";
 import { MAX_SCENE_SECONDS } from "./timing";
 import { CARD_THEME_IDS } from "./card-theme";
+import {
+  ATMOSPHERE_OVERLAY_IDS,
+  CAMERA_MOTION_IDS,
+  COLOR_FILTER_IDS,
+  normalizeEffects,
+  SCENE_TRANSITION_IDS,
+} from "./scene-effects";
 import { seriesIdSchema } from "./series";
 import { VOICE_ID_PATTERN } from "./voices";
 
@@ -58,6 +67,21 @@ export const overlayCardSchema = z.object({
     .optional(),
 }) satisfies z.ZodType<SceneOverlayCard>;
 
+/**
+ * Εφέ επεισοδίου ή σκηνής. Μια άγνωστη τιμή (π.χ. από νεότερη έκδοση) απλώς αγνοείται και ο
+ * άξονας κληρονομείται: ένα επεισόδιο ή ένας Φάκελος Έργου δεν απορρίπτεται ποτέ για ένα εφέ.
+ */
+export const sceneEffectsSchema = z
+  .object({
+    motion: z.enum(CAMERA_MOTION_IDS).optional().catch(undefined),
+    filter: z.enum(COLOR_FILTER_IDS).optional().catch(undefined),
+    overlay: z.enum(ATMOSPHERE_OVERLAY_IDS).optional().catch(undefined),
+    transition: z.enum(SCENE_TRANSITION_IDS).optional().catch(undefined),
+  })
+  .optional()
+  .catch(undefined)
+  .transform((effects) => normalizeEffects(effects)) satisfies z.ZodType<SceneEffects | undefined>;
+
 export const sceneSchema = z.object({
   id: idSchema,
   order: z.number().int().nonnegative(),
@@ -80,6 +104,7 @@ export const sceneSchema = z.object({
   durationInSeconds: z.number().positive().max(MAX_SCENE_SECONDS),
   isDurationManual: z.boolean().optional(),
   voiceId: voiceIdField.optional(),
+  effects: sceneEffectsSchema,
 }) satisfies z.ZodType<Scene>;
 
 const volumeSchema = z.number().min(0).max(1);
@@ -130,6 +155,9 @@ export const episodeSchema = z.object({
   voiceId: voiceIdField.optional(),
   seriesId: seriesIdSchema.optional(),
   visualEffect: visualEffectSchema.optional(),
+  effects: sceneEffectsSchema,
+  // Λείπει ή άγνωστη τιμή (παλιό ή νεότερο project.json): ό,τι ορίζει το κανάλι.
+  brandClips: brandClipsConfigSchema,
   showProgressBar: z.boolean().optional(),
   watermarkText: z.string().max(MAX_WATERMARK_LENGTH).optional(),
   transitionSfx: transitionSfxSchema.optional(),

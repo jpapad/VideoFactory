@@ -10,7 +10,14 @@
 //     assets/logo.png       το λογότυπο του καναλιού, αν υπάρχει
 //     exports/<όνομα>.mp4   το τελικό βίντεο, αν έχει γίνει render
 import { z } from "zod";
-import type { ChannelPreset, Episode, EpisodeStatus, Series } from "../types/episode";
+import type {
+  ChannelPreset,
+  Episode,
+  EpisodeStatus,
+  SceneEffects,
+  BrandClipsConfig,
+  Series,
+} from "../types/episode";
 import type { SceneTiming } from "./scene-timeline";
 
 export const PROJECT_FORMAT = "videofactory-project";
@@ -44,6 +51,28 @@ export interface ProjectVoiceSettings {
   sceneVoiceIds: Record<string, string>;
 }
 
+export interface ProjectEffectsSummary {
+  /** Τα εφέ του επεισοδίου· null = όπως πάντα. */
+  episode: SceneEffects | null;
+  /** Το Style Pack, αν τα εφέ του επεισοδίου ταιριάζουν ακριβώς με κάποιο. */
+  stylePack: string | null;
+  /** Σκηνές με δικά τους εφέ: sceneId -> override. */
+  sceneOverrides: Record<string, SceneEffects>;
+}
+
+/**
+ * Intro/Outro βίντεο, για ανάγνωση. Η πηγή είναι το episode.brandClips (και το channel.brandClips)·
+ * τα ίδια τα MP4 είναι σταθερά αρχεία του Studio (public/assets/brand/) και δεν μπαίνουν στον φάκελο.
+ */
+export interface ProjectBrandClipsSummary {
+  /** Η επιλογή του επεισοδίου· null = όπως το κανάλι. */
+  episode: BrandClipsConfig | null;
+  /** Τι ισχύει με το κανάλι του φακέλου. */
+  resolved: { intro: boolean; outro: boolean };
+  /** Τα αρχεία που χρειάζονται στο Studio που θα το ανοίξει. */
+  expectedFiles: string[];
+}
+
 /** Το project.json. Οι διαδρομές των αρχείων στο episode είναι σχετικές με τον φάκελο. */
 export interface ProjectManifest {
   format: typeof PROJECT_FORMAT;
@@ -61,6 +90,13 @@ export interface ProjectManifest {
    */
   series: Pick<Series, "id" | "name" | "description" | "defaultVoiceId"> | null;
   voice: ProjectVoiceSettings;
+  /**
+   * Σύνοψη των εφέ εικόνας, για ανάγνωση. Η πηγή είναι το episode.effects και τα scenes[].effects·
+   * φάκελοι από παλιότερη έκδοση δεν έχουν αυτό το πεδίο (και τα επεισόδια ανοίγουν χωρίς εφέ).
+   */
+  effects?: ProjectEffectsSummary;
+  /** Intro/Outro βίντεο. Φάκελοι από παλιότερη έκδοση δεν το έχουν (ανοίγουν χωρίς clips). */
+  brandClips?: ProjectBrandClipsSummary;
   timeline: { totalSec: number; estimated: boolean; scenes: SceneTiming[] };
   files: ProjectFileEntry[];
   /** Αρχεία που ανέφερε το επεισόδιο αλλά δεν βρέθηκαν στον δίσκο κατά το export. */

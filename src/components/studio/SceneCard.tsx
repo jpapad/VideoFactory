@@ -3,7 +3,8 @@ import { memo, type Dispatch } from "react";
 import type { EditableSceneFields, EpisodeAction } from "@/lib/episode-reducer";
 import { MAX_TEXT_LENGTH } from "@/lib/episode-schema";
 import { getSceneTitle, getSpokenText } from "@/lib/scene";
-import type { ChannelPreset, Scene } from "@/types/episode";
+import { CAMERA_MOTION_LABELS } from "@/lib/scene-effects";
+import type { ChannelPreset, Scene, SceneEffects } from "@/types/episode";
 import { DurationField } from "./DurationField";
 import { MotionField } from "./MotionField";
 import { SceneAudioField } from "./SceneAudioField";
@@ -16,6 +17,7 @@ export const SceneCard = memo(function SceneCard({
   scene,
   preset,
   episodeVoiceId,
+  episodeEffects,
   isLast,
   dispatch,
   onPreview,
@@ -24,6 +26,8 @@ export const SceneCard = memo(function SceneCard({
   preset: ChannelPreset;
   /** Η φωνή του επεισοδίου· η σκηνή την κληρονομεί αν δεν έχει δική της. */
   episodeVoiceId?: string;
+  /** Τα εφέ του επεισοδίου: αν ορίζουν κίνηση κάμερας, αυτή υπερισχύει της «Κίνησης» της σκηνής. */
+  episodeEffects?: SceneEffects;
   isLast: boolean;
   dispatch: Dispatch<EpisodeAction>;
   onPreview: (sceneId: string) => void;
@@ -141,6 +145,13 @@ export const SceneCard = memo(function SceneCard({
               sceneId={id}
               value={scene.motionType}
               onChange={(motionType) => edit({ motionType })}
+              overriddenBy={
+                scene.effects?.motion
+                  ? `Εφέ σκηνής (Timeline): ${CAMERA_MOTION_LABELS[scene.effects.motion]}`
+                  : episodeEffects?.motion
+                    ? `Εφέ επεισοδίου (Στυλ): ${CAMERA_MOTION_LABELS[episodeEffects.motion]}`
+                    : undefined
+              }
             />
             <div className="max-w-56">
               <DurationField

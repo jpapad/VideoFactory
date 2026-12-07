@@ -1,5 +1,6 @@
 import { useMemo, type ComponentType, type CSSProperties } from "react";
-import { AbsoluteFill, Img, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, useCurrentFrame, useVideoConfig } from "remotion";
+import { LogoImage } from "./LogoImage";
 import {
   getChannelLogo,
   getLogoVisibility,
@@ -664,7 +665,7 @@ export const ChannelChromeOverlay = ({
       showProgressBar={showProgressBar}
       watermarkText={watermarkText}
       logoVisibility={getLogoVisibility(frame, logoHiddenRanges)}
-      Image={Img}
+      Image={LogoImage}
     />
   );
 };

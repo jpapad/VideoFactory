@@ -1,4 +1,6 @@
+import type { BrandClipStatuses } from "./brand-clips";
 import type {
+  AspectRatio,
   ChannelPreset,
   DurationTargetId,
   Episode,
@@ -198,6 +200,19 @@ export async function splitScript(
 ): Promise<ScriptSplitResult> {
   const response = await sendJson("/api/script/split", "POST", body, signal);
   return response.json();
+}
+
+// --- Intro / Outro βίντεο
+
+export async function fetchBrandClips(
+  aspectRatio: AspectRatio,
+  signal?: AbortSignal,
+): Promise<BrandClipStatuses> {
+  const response = await request(
+    `/api/brand-clips?aspect=${encodeURIComponent(aspectRatio)}`,
+    { cache: "no-store", signal },
+  );
+  return ((await response.json()) as { clips: BrandClipStatuses }).clips;
 }
 
 // --- Presets

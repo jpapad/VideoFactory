@@ -1,5 +1,6 @@
 import type { CSSProperties } from "react";
-import { AbsoluteFill, Img, useCurrentFrame, useVideoConfig } from "remotion";
+import { AbsoluteFill, useCurrentFrame, useVideoConfig } from "remotion";
+import { LogoImage } from "./LogoImage";
 import { contrastRatio } from "../lib/color";
 import {
   getCardPalette,
@@ -1208,7 +1209,7 @@ export const SceneOverlayCard = ({
       frame={frame}
       fps={fps}
       durationInFrames={durationInFrames}
-      Image={Img}
+      Image={LogoImage}
       offsetTop={offsetTop}
       cardTheme={cardTheme}
     />

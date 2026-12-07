@@ -21,13 +21,21 @@ export const MotionField = ({
   sceneId,
   value,
   onChange,
+  overriddenBy,
 }: {
   sceneId: string;
   value: MotionType;
   onChange: (motion: MotionType) => void;
+  /** Τα εφέ που ορίζουν τώρα την κίνηση της κάμερας (τότε αυτή η επιλογή κρατιέται για αργότερα). */
+  overriddenBy?: string;
 }) => (
   <fieldset>
     <legend className="mb-1.5 text-sm font-bold">Κίνηση</legend>
+    {overriddenBy ? (
+      <p className="mb-1.5 text-xs text-accent" data-motion-overridden>
+        Τώρα ισχύει: {overriddenBy}. Η επιλογή εδώ χρησιμοποιείται όταν τα εφέ δεν ορίζουν κίνηση.
+      </p>
+    ) : null}
     <div className="grid grid-cols-2 gap-1 rounded-[10px] border border-line bg-ground p-1 @md:grid-cols-4">
       {MOTIONS.map((motion) => {
         const Icon = MOTION_ICONS[motion];
