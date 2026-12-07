@@ -1,13 +1,21 @@
+import type { BrandClipStatuses } from "./brand-clips";
 import type {
+  AspectRatio,
   ChannelPreset,
+  DurationTargetId,
   Episode,
   PresetId,
+  Series,
+  StoryBlueprint,
   TtsProvider,
 } from "../types/episode";
+import type { SeriesInput } from "./series";
 import type {
   PronunciationRule,
   PronunciationRuleInput,
 } from "../types/pronunciation";
+import type { BrainstormResult } from "./brainstorm";
+import type { VoiceOption } from "./voices";
 import type { EpisodeSummary } from "./episode-library";
 import type { EpisodePack } from "./episode-pack";
 import type {
@@ -72,19 +80,72 @@ export interface GeneratedAudio {
   audioUrl: string;
   durationInSeconds: number;
   provider: TtsProvider;
+  /** Η φωνή που ζητήθηκε ("" = ELEVENLABS_VOICE_ID). Λείπει σε παλιές απαντήσεις. */
+  voiceId?: string;
 }
 
 export async function generateSceneAudio(
   sceneId: string,
   ttsText: string,
-  options: { voiceId?: string; signal?: AbortSignal } = {},
+  options: { voiceId?: string; force?: boolean; signal?: AbortSignal } = {},
 ): Promise<GeneratedAudio> {
   const response = await sendJson(
     "/api/scenes/audio",
     "POST",
-    { sceneId, ttsText, voiceId: options.voiceId || undefined },
+    {
+      sceneId,
+      ttsText,
+      voiceId: options.voiceId || undefined,
+      ...(options.force ? { force: true } : {}),
+    },
     options.signal,
   );
+  return response.json();
+}
+
+export interface VoiceList {
+  voices: VoiceOption[];
+  /** "account": οι φωνές του λογαριασμού ElevenLabs· "builtin": η λίστα της εφαρμογής. */
+  source: "account" | "builtin";
+  /** Υπάρχει ELEVENLABS_API_KEY: ο ήχος θα είναι πραγματική φωνή. */
+  hasElevenLabs: boolean;
+  /** Υπάρχει ELEVENLABS_VOICE_ID ως default. */
+  hasDefaultVoice: boolean;
+  /** Πόσες ελληνικές φωνές υπάρχουν στη λίστα. */
+  greekCount?: number;
+  notice?: string;
+}
+
+export interface VoicePreviewAudio {
+  blob: Blob;
+  provider: TtsProvider;
+  /** Ο server το είχε ήδη: δεν έγινε νέα κλήση στο ElevenLabs. */
+  cached: boolean;
+}
+
+/** Το ελληνικό δείγμα μιας φωνής, για ακρόαση στον browser. Δεν αγγίζει τις σκηνές. */
+export async function fetchVoicePreview(
+  voiceId: string | undefined,
+  signal?: AbortSignal,
+): Promise<VoicePreviewAudio> {
+  const response = await sendJson(
+    "/api/voices/preview",
+    "POST",
+    voiceId ? { voiceId } : {},
+    signal,
+  );
+  return {
+    blob: await response.blob(),
+    provider:
+      response.headers.get("x-tts-provider") === "elevenlabs"
+        ? "elevenlabs"
+        : "placeholder",
+    cached: response.headers.get("x-preview-cache") === "hit",
+  };
+}
+
+export async function fetchVoices(): Promise<VoiceList> {
+  const response = await request("/api/voices", { cache: "no-store" });
   return response.json();
 }
 
@@ -141,6 +202,19 @@ export async function splitScript(
   return response.json();
 }
 
+// --- Intro / Outro βίντεο
+
+export async function fetchBrandClips(
+  aspectRatio: AspectRatio,
+  signal?: AbortSignal,
+): Promise<BrandClipStatuses> {
+  const response = await request(
+    `/api/brand-clips?aspect=${encodeURIComponent(aspectRatio)}`,
+    { cache: "no-store", signal },
+  );
+  return ((await response.json()) as { clips: BrandClipStatuses }).clips;
+}
+
 // --- Presets
 
 export async function fetchPresets(): Promise<ChannelPreset[]> {
@@ -185,6 +259,9 @@ export async function generateEpisode(
     presetId: PresetId;
     sceneCount: number;
     recipe?: RecipeData;
+    durationTarget?: DurationTargetId;
+    blueprint?: StoryBlueprint;
+    referenceText?: string;
   },
   signal: AbortSignal,
 ): Promise<{ pack: EpisodePack; provider: string; model: string }> {
@@ -194,6 +271,21 @@ export async function generateEpisode(
     body,
     signal,
   );
+  return response.json();
+}
+
+/** «Τι θα ήθελες να δημιουργήσεις;»: 6 προτάσεις επεισοδίων (με LLM ή τοπικές). */
+export async function brainstormIdeas(
+  body: {
+    categoryPrompt: string;
+    presetId?: PresetId;
+    excludeTitles?: string[];
+    /** Η επιλεγμένη σειρά του καναλιού. */
+    seriesId?: string;
+  },
+  signal: AbortSignal,
+): Promise<BrainstormResult> {
+  const response = await sendJson("/api/brainstorm", "POST", body, signal);
   return response.json();
 }
 
@@ -328,7 +420,43 @@ export const createLibraryEpisode = (options: {
   presetId?: PresetId;
   title?: string;
   template?: "demo";
+  /** Η ενεργή σειρά του καναλιού. */
+  seriesId?: string;
 }) => postProject({ action: "create", ...options });
+
+/** Αλλαγή σειράς ενός επεισοδίου που δεν είναι ανοιχτό· null = χωρίς σειρά. */
+export const setLibraryEpisodeSeries = (id: string, seriesId: string | null) =>
+  postProject({ action: "set-series", id, seriesId });
+
+// --- Σειρές
+
+export async function fetchSeries(channelId?: PresetId): Promise<Series[]> {
+  const query = channelId ? `?channelId=${encodeURIComponent(channelId)}` : "";
+  const response = await request(`/api/series${query}`);
+  return ((await response.json()) as { series: Series[] }).series;
+}
+
+export async function createSeries(
+  channelId: PresetId,
+  input: SeriesInput,
+): Promise<Series> {
+  const response = await sendJson("/api/series", "POST", { channelId, ...input });
+  return ((await response.json()) as { series: Series }).series;
+}
+
+export async function updateSeries(id: string, input: SeriesInput): Promise<Series> {
+  const response = await sendJson("/api/series", "PUT", { id, ...input });
+  return ((await response.json()) as { series: Series }).series;
+}
+
+export async function deleteSeries(
+  id: string,
+): Promise<{ deleted: string; episodesUpdated: number }> {
+  const response = await request(`/api/series?id=${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+  return response.json();
+}
 
 export const duplicateLibraryEpisode = (sourceId: string) =>
   postProject({ action: "duplicate", sourceId });
@@ -362,6 +490,64 @@ export interface DeletedEpisode {
 export async function deleteLibraryEpisode(id: string): Promise<DeletedEpisode> {
   const response = await request(`/api/projects/${encodeURIComponent(id)}`, {
     method: "DELETE",
+  });
+  return response.json();
+}
+
+// --- Φάκελος Έργου
+
+/** Η λήψη του Φακέλου Έργου ως .zip (απλός σύνδεσμος: ο browser κατεβάζει το αρχείο). */
+export function projectPackageUrl(id: string): string {
+  return `/api/projects/${encodeURIComponent(id)}/package`;
+}
+
+/** Ο Φάκελος Έργου ως .zip, με το όνομα αρχείου που προτείνει ο server. */
+export async function downloadProjectZip(
+  id: string,
+): Promise<{ blob: Blob; fileName: string }> {
+  const response = await request(projectPackageUrl(id));
+  const disposition = response.headers.get("content-disposition") ?? "";
+  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
+  const fileName = encoded ? decodeURIComponent(encoded) : `${id}.zip`;
+  return { blob: await response.blob(), fileName };
+}
+
+export interface SavedProjectFolder {
+  folderName: string;
+  /** Απόλυτη διαδρομή στον δίσκο του υπολογιστή που τρέχει το Studio. */
+  folder: string;
+  fileCount: number;
+  bytes: number;
+  /** Αρχεία που ανέφερε το επεισόδιο αλλά δεν βρέθηκαν. */
+  missing: string[];
+}
+
+/** Γράφει τον Φάκελο Έργου στο project-folders/ του Studio. */
+export async function saveProjectFolder(id: string): Promise<SavedProjectFolder> {
+  const response = await request(projectPackageUrl(id), { method: "POST" });
+  return response.json();
+}
+
+export interface ImportedProject {
+  episode: Episode;
+  notes: string[];
+}
+
+/**
+ * Άνοιγμα Φακέλου Έργου ως νέο επεισόδιο: τα αρχεία ενός φακέλου (με τη σχετική διαδρομή
+ * τους) ή ένα .zip.
+ */
+export async function importProjectFolder(
+  files: readonly { file: File; path: string }[],
+): Promise<ImportedProject> {
+  const form = new FormData();
+  for (const { file, path } of files) {
+    form.append("path", path);
+    form.append("file", file);
+  }
+  const response = await request("/api/projects/import", {
+    method: "POST",
+    body: form,
   });
   return response.json();
 }

@@ -27,7 +27,10 @@ import {
   fetchEpisode,
   fetchEpisodes,
   importLibraryEpisode,
+  importProjectFolder,
+  setLibraryEpisodeSeries,
 } from "@/lib/api-client";
+import { writeActiveSeries } from "@/lib/series";
 import {
   ACTIVE_EPISODE_KEY,
   migrateLegacyEpisode,
@@ -38,11 +41,11 @@ import {
   usePronunciations,
 } from "@/hooks/usePronunciations";
 import { countPreflightWarnings, runPreflight } from "@/lib/preflight";
-import { collectImagePrompts, createScene } from "@/lib/scene";
+import { collectImagePrompts, createScene, getSceneTitle } from "@/lib/scene";
 import { buildTimeline } from "@/lib/timing";
 import { DEFAULT_PRESET_ID, findPreset } from "@/presets";
 import type { HelpTopicId } from "@/lib/help-content";
-import type { ChannelPreset, Episode } from "@/types/episode";
+import type { ChannelPreset, Episode, Scene } from "@/types/episode";
 import {
   EpisodeLibraryDialog,
   StatusBadge,
@@ -63,10 +66,19 @@ import { HelpGuideContext, HelpPopover } from "./HelpPopover";
 import { PronunciationDialog } from "./PronunciationDialog";
 import { UserGuideDrawer } from "./UserGuideDrawer";
 import { VisualDictionaryDialog } from "./VisualDictionaryDialog";
+import { NarrationVoicePanel } from "./NarrationVoicePanel";
+import { ProjectFolderPanel } from "./ProjectFolderPanel";
+import { SceneTimeline } from "./SceneTimeline";
+import { SeriesField } from "./SeriesField";
+import { useVoices } from "./VoiceSelect";
 import { SceneCard } from "./SceneCard";
 import { ScriptImportDialog } from "./ScriptImportDialog";
 import { SeoPanel } from "./SeoPanel";
 import { StylePanel } from "./StylePanel";
+import { EpisodeEffectsPanel } from "./EffectsFields";
+import { BrandClipsPanel } from "./BrandClipsPanel";
+import { useBrandClips } from "@/hooks/useBrandClips";
+import { buildBrandClipsProps, resolveBrandClipSettings } from "@/lib/brand-clips";
 import { ThumbnailStudioModal } from "./ThumbnailStudioModal";
 import { Button, CopyButton, Note } from "./ui";
 
@@ -126,7 +138,9 @@ const BatchStatus = ({
       <div className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-panel p-3">
         <LoaderCircle className="size-4 animate-spin text-accent" aria-hidden />
         <span role="status" className="min-w-0 flex-1 text-sm">
-          Ήχος: {state.done}/{state.total} σκηνές… «{state.current}»
+          {state.force
+            ? `Αναγέννηση ήχου ${state.done + 1}/${state.total}… «${state.current}»`
+            : `Ήχος: ${state.done}/${state.total} σκηνές… «${state.current}»`}
         </span>
         <Button onClick={onCancel}>Ακύρωση</Button>
       </div>
@@ -135,7 +149,9 @@ const BatchStatus = ({
   const messages = {
     done: (
       <Note tone="ok" icon={<CircleCheck aria-hidden />}>
-        Έτοιμος ο ήχος για {state.status === "done" ? state.total : 0} σκηνές.
+        {state.status === "done" && state.force
+          ? `Ξαναφτιάχτηκε ο ήχος σε ${state.total} σκηνές. Εικόνες και κάρτες έμειναν ίδιες.`
+          : `Έτοιμος ο ήχος για ${state.status === "done" ? state.total : 0} σκηνές.`}
       </Note>
     ),
     cancelled: (
@@ -165,14 +181,15 @@ const StudioView = ({
 }: {
   initial: Episode;
   notice?: string;
-  /** Άνοιγμα άλλου επεισοδίου (το τρέχον έχει ήδη αποθηκευτεί). */
-  onSwitch: (episode: Episode) => void;
+  /** Άνοιγμα άλλου επεισοδίου (το τρέχον έχει ήδη αποθηκευτεί), με προαιρετικό μήνυμα. */
+  onSwitch: (episode: Episode, notice?: string) => void;
 }) => {
   const { episode, dispatch, meta, refreshMeta, save, flush } =
     useEpisode(initial);
   const [bootNotice, setBootNotice] = useState(notice);
   const { presets, loaded: presetsLoaded } = usePresets();
   const { rules } = usePronunciations();
+  const { voices } = useVoices();
   const preset = findPreset(presets, episode.presetId);
   const presetMissing = presetsLoaded && preset.id !== episode.presetId;
   const playerRef = useRef<PlayerRef>(null);
@@ -198,7 +215,7 @@ const StudioView = ({
   const batch = useBatchAudio({
     episode,
     rules,
-    voiceId: preset.defaultVoiceId,
+    preset,
     dispatch,
   });
 
@@ -206,6 +223,28 @@ const StudioView = ({
     () => buildTimeline(episode.scenes, preset.fps),
     [episode.scenes, preset.fps],
   );
+
+  // Intro/Outro βίντεο: μόνο όσα είναι ενεργά και υπάρχουν στο public/assets/brand/.
+  const brandClipFiles = useBrandClips(preset.aspectRatio);
+  const introSetting = episode.brandClips?.intro ?? preset.brandClips?.intro;
+  const outroSetting = episode.brandClips?.outro ?? preset.brandClips?.outro;
+  const brandClips = useMemo(
+    () =>
+      buildBrandClipsProps(
+        resolveBrandClipSettings(
+          { brandClips: { intro: introSetting, outro: outroSetting } },
+          {},
+        ),
+        brandClipFiles.statuses,
+        preset.fps,
+      ),
+    [introSetting, outroSetting, brandClipFiles.statuses, preset.fps],
+  );
+  // Οι σκηνές ξεκινούν μετά το intro: εκεί πηγαίνει το seek σε σκηνή.
+  const introFramesRef = useRef(0);
+  useEffect(() => {
+    introFramesRef.current = brandClips?.intro?.durationInFrames ?? 0;
+  }, [brandClips]);
 
   // Το ref κρατά το onPreview σταθερό, ώστε το memo των SceneCard να έχει νόημα.
   const timelineRef = useRef(timeline);
@@ -215,7 +254,7 @@ const StudioView = ({
 
   const seekToScene = useCallback((sceneId: string) => {
     const entry = timelineRef.current.find((e) => e.scene.id === sceneId);
-    if (entry) playerRef.current?.seekTo(entry.from);
+    if (entry) playerRef.current?.seekTo(introFramesRef.current + entry.from);
   }, []);
 
   const playFromScene = useCallback(
@@ -276,7 +315,31 @@ const StudioView = ({
     }
     if (action.type === "create") {
       await flush();
-      onSwitch(await createLibraryEpisode({ presetId: action.presetId }));
+      onSwitch(
+        await createLibraryEpisode({
+          presetId: action.presetId,
+          ...(action.seriesId ? { seriesId: action.seriesId } : {}),
+        }),
+      );
+      return;
+    }
+    if (action.type === "series-deleted") {
+      if (episode.seriesId === action.seriesId) dispatch({ type: "set-series", seriesId: undefined });
+      return;
+    }
+    if (action.type === "set-series") {
+      // Το ανοιχτό επεισόδιο αλλάζει μέσα από το Studio, ώστε το auto-save να μην το γυρίσει πίσω.
+      if (action.id === episode.id) dispatch({ type: "set-series", seriesId: action.seriesId });
+      else await setLibraryEpisodeSeries(action.id, action.seriesId ?? null);
+      return;
+    }
+    if (action.type === "import-folder") {
+      await flush();
+      const { episode: imported, notes } = await importProjectFolder(action.files);
+      onSwitch(
+        imported,
+        [`Ο φάκελος έργου άνοιξε ως νέο επεισόδιο «${imported.title || "Χωρίς τίτλο"}».`, ...notes].join(" "),
+      );
       return;
     }
     if (action.type === "duplicate") {
@@ -350,6 +413,37 @@ const StudioView = ({
     setSelectedId(scene.id);
     setTab("scene");
   }, [dispatch, episode.scenes.length, preset]);
+
+  /** Timeline: νέα σκηνή αμέσως μετά από μια σκηνή (ή στην αρχή). */
+  const insertSceneAfter = useCallback(
+    (sceneId: string | null) => {
+      const index = sceneId
+        ? episode.scenes.findIndex((scene) => scene.id === sceneId) + 1
+        : 0;
+      const scene = createScene(index, preset);
+      dispatch({ type: "insert-scene", scene, index });
+      setSelectedId(scene.id);
+      setTab("scene");
+    },
+    [dispatch, episode.scenes, preset],
+  );
+
+  /** Timeline: αφαίρεση σκηνής (με επιβεβαίωση αν έχει περιεχόμενο). Τα αρχεία της μένουν στον δίσκο. */
+  const removeScene = useCallback(
+    (scene: Scene) => {
+      const hasContent = Boolean(
+        scene.narrationText.trim() || scene.ttsText.trim() || scene.imageUrl || scene.audioUrl,
+      );
+      if (hasContent && !window.confirm(`Να αφαιρεθεί η σκηνή «${getSceneTitle(scene)}»;`)) {
+        return;
+      }
+      const index = episode.scenes.findIndex((item) => item.id === scene.id);
+      const neighbour = episode.scenes[index + 1] ?? episode.scenes[index - 1] ?? null;
+      dispatch({ type: "remove-scene", id: scene.id });
+      setSelectedId(neighbour?.id ?? null);
+    },
+    [dispatch, episode.scenes],
+  );
 
   const openExport = useCallback(() => {
     setTab("export");
@@ -438,6 +532,17 @@ const StudioView = ({
             onDuplicate={(source) => editPreset({ kind: "duplicate", source })}
             onEdit={(edited) => editPreset({ kind: "edit", preset: edited })}
             onDeleted={onPresetDeleted}
+          />
+          <SeriesField
+            id="episode-series"
+            compact
+            label="Σειρά του επεισοδίου"
+            channelId={episode.presetId}
+            value={episode.seriesId}
+            onChange={(seriesId) => {
+              dispatch({ type: "set-series", seriesId });
+              writeActiveSeries(browserStorage(), episode.presetId, seriesId);
+            }}
           />
           <div className="flex min-w-[min(16rem,100%)] flex-[1_1_16rem] items-center gap-2.5">
             <label htmlFor="episode-title" className="sr-only">
@@ -607,10 +712,24 @@ const StudioView = ({
             episode={episode}
             preset={preset}
             timeline={timeline}
+            brandClips={brandClips}
             playerRef={playerRef}
             rules={rules}
             selectedSceneId={selectedScene?.id ?? null}
             onSeek={selectScene}
+          />
+          <SceneTimeline
+            episode={episode}
+            preset={preset}
+            rules={rules}
+            voices={voices}
+            selectedId={selectedScene?.id ?? null}
+            needsRerender={Boolean(meta.exportedVideoUrl) && meta.status !== "exported"}
+            onEdit={jumpToScene}
+            onInsertAfter={insertSceneAfter}
+            onRemove={removeScene}
+            onOpenExport={openExport}
+            dispatch={dispatch}
           />
         </main>
 
@@ -625,6 +744,8 @@ const StudioView = ({
                   key={selectedScene.id}
                   scene={selectedScene}
                   preset={preset}
+                  episodeVoiceId={episode.voiceId}
+                  episodeEffects={episode.effects}
                   isLast={selectedScene.order === episode.scenes.length - 1}
                   dispatch={dispatch}
                   onPreview={playFromScene}
@@ -640,7 +761,17 @@ const StudioView = ({
               </div>
             ),
             style: (
-              <StylePanel episode={episode} preset={preset} dispatch={dispatch} />
+              <div className="space-y-4">
+                <StylePanel episode={episode} preset={preset} dispatch={dispatch} />
+                <EpisodeEffectsPanel episode={episode} dispatch={dispatch} />
+                <BrandClipsPanel
+                  episode={episode}
+                  preset={preset}
+                  statuses={brandClipFiles.statuses}
+                  onRefresh={brandClipFiles.refresh}
+                  dispatch={dispatch}
+                />
+              </div>
             ),
             audio: (
               <>
@@ -688,6 +819,14 @@ const StudioView = ({
                       ? `Generate All Audio · ${batch.pending} ${batch.pending === 1 ? "σκηνή" : "σκηνές"}`
                       : "Όλος ο ήχος είναι έτοιμος"}
                   </Button>
+                  <NarrationVoicePanel
+                    episode={episode}
+                    preset={preset}
+                    rules={rules}
+                    running={running}
+                    dispatch={dispatch}
+                    onRegenerateAll={() => void batch.start({ force: true })}
+                  />
                 </section>
                 <MusicPanel
                   music={episode.backgroundMusic}
@@ -701,9 +840,11 @@ const StudioView = ({
                 <ExportPanel
                   episode={episode}
                   preset={preset}
+                  brandClipStatuses={brandClipFiles.statuses}
                   onJumpToScene={jumpToScene}
                   onExported={onExported}
                 />
+                <ProjectFolderPanel episodeId={episode.id} beforeExport={flush} />
                 <SeoPanel episode={episode} />
               </>
             ),
@@ -844,10 +985,11 @@ const StudioBoot = () => {
   }, []);
 
   const onSwitch = useCallback(
-    (episode: Episode) =>
+    (episode: Episode, notice?: string) =>
       setBoot((current) => ({
         phase: "ready",
         episode,
+        notice,
         key: current.phase === "ready" ? current.key + 1 : 0,
       })),
     [],

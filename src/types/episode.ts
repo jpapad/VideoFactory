@@ -2,6 +2,51 @@ export type AspectRatio = "16:9" | "9:16";
 
 export type MotionType = "zoom-in" | "zoom-out" | "pan-left" | "pan-right";
 
+// --- Εφέ εικόνας (lib/scene-effects.ts): ρύθμιση επεισοδίου και προαιρετικό override ανά σκηνή.
+
+/** Κίνηση κάμερας. Οι τέσσερις πρώτες είναι οι κλασικές Ken Burns του scene.motionType. */
+export type CameraMotionId =
+  | "none"
+  | MotionType
+  | "pulse-zoom"
+  | "impact-shake";
+
+/** Χρωματικό φίλτρο της εικόνας. */
+export type ColorFilterId =
+  | "none"
+  | "warm-epic"
+  | "dark-moody"
+  | "vintage-sepia"
+  | "vibrant-contrast";
+
+/** Ατμοσφαιρικό overlay που μπορεί να αλλάζει ανά σκηνή (πέρα από το visualEffect του επεισοδίου). */
+export type AtmosphereOverlayId =
+  | "none"
+  | "embers"
+  | "dust-light"
+  | "rain-mist"
+  | "film-grain-vignette";
+
+/** Η μετάβαση προς μια σκηνή από την προηγούμενη. "none" = απότομο cut. */
+export type SceneTransitionId =
+  | "none"
+  | "crossfade"
+  | "flash-white"
+  | "dip-black"
+  | "slide-left";
+
+/**
+ * Εφέ μιας σκηνής ή ενός επεισοδίου. Κάθε άξονας που λείπει κληρονομείται: σκηνή -> επεισόδιο ->
+ * η εμφάνιση που είχαν πάντα τα επεισόδια (κίνηση του scene.motionType, χωρίς φίλτρο και overlay,
+ * crossfade).
+ */
+export interface SceneEffects {
+  motion?: CameraMotionId;
+  filter?: ColorFilterId;
+  overlay?: AtmosphereOverlayId;
+  transition?: SceneTransitionId;
+}
+
 /** Τα έτοιμα κανάλια. Τα custom presets έχουν ids της μορφής "custom-...". */
 export type BuiltInPresetId =
   | "history-16-9"
@@ -51,6 +96,21 @@ export type CardThemeId =
   | "high-contrast-alert"
   | "clean-light";
 
+/** Στόχος διάρκειας της Δημιουργίας από Ιδέα (σκηνές και λέξεις: lib/story-plan.ts). */
+export type DurationTargetId =
+  | "short-45s"
+  | "extended-90s"
+  | "minidoc-4m"
+  | "full-8m";
+
+/** Δομή αφήγησης (Blueprint) της Δημιουργίας από Ιδέα. «auto»: όπως ορίζει το κανάλι. */
+export type StoryBlueprint =
+  | "auto"
+  | "fairytale"
+  | "myth-vs-truth"
+  | "fact-explainer"
+  | "recipe-steps";
+
 /** Η κάρτα κλεισίματος (end-screen-cta) του καναλιού. */
 export interface OutroConfig {
   /** Η Δημιουργία από Ιδέα βάζει πάντα κάρτα κλεισίματος στην τελευταία σκηνή. */
@@ -61,6 +121,16 @@ export interface OutroConfig {
   subtitle?: string;
   /** Το λογότυπο του καναλιού στην κάρτα (default ναι, αν υπάρχει λογότυπο). */
   showLogo?: boolean;
+}
+
+/**
+ * Intro / Outro βίντεο από σταθερά αρχεία του project (public/assets/brand/intro.mp4, outro.mp4).
+ * Ξεχωριστά από την κάρτα κλεισίματος (outroConfig): αυτά είναι έτοιμα clips πριν και μετά τις
+ * σκηνές. Κάθε πεδίο που λείπει κληρονομείται: επεισόδιο -> κανάλι -> όχι.
+ */
+export interface BrandClipsConfig {
+  intro?: boolean;
+  outro?: boolean;
 }
 
 /** Η γωνία του λογοτύπου. Default πάνω αριστερά: πάνω δεξιά τα 9:16 έχουν τα κουμπιά των πλατφορμών. */
@@ -102,7 +172,10 @@ export interface ChannelPreset {
   placeholderMotif: PlaceholderMotif;
   /** Μπαίνει στο τέλος κάθε Midjourney prompt, για ενιαίο ύφος εικόνων. */
   midjourneyStyleSuffix?: string;
-  /** Φωνή ElevenLabs του καναλιού· αλλιώς ELEVENLABS_VOICE_ID. */
+  /**
+   * Προεπιλεγμένη φωνή ElevenLabs του καναλιού· αλλιώς ELEVENLABS_VOICE_ID. Ένα επεισόδιο ή
+   * μια σκηνή μπορούν να ορίσουν άλλη (lib/voices.ts: resolveVoice).
+   */
   defaultVoiceId?: string;
   /** Οδηγίες ύφους και δομής για τη δημιουργία σεναρίου από ιδέα. */
   scriptPersona?: string;
@@ -133,6 +206,8 @@ export interface ChannelPreset {
   logoPosition?: LogoPosition;
   /** 0.2 έως 1, default 0.85. */
   logoOpacity?: number;
+  /** Προεπιλογή Intro/Outro βίντεο για τα επεισόδια του καναλιού. Λείπει: χωρίς clips. */
+  brandClips?: BrandClipsConfig;
 }
 
 export type TtsProvider = "elevenlabs" | "placeholder";
@@ -142,6 +217,11 @@ export interface SceneAudioMeta {
   durationInSeconds: number;
   sourceText: string;
   provider: TtsProvider;
+  /**
+   * Η φωνή που ζητήθηκε: voice ID, ή "" για το ELEVENLABS_VOICE_ID. Λείπει σε ήχο που φτιάχτηκε
+   * πριν υπάρξει η επιλογή φωνής.
+   */
+  voiceId?: string;
 }
 
 export type OverlayCardType =
@@ -189,6 +269,10 @@ export interface Scene {
   durationInSeconds: number;
   /** true όταν ο χρήστης όρισε διάρκεια με το χέρι· τότε το νέο audio δεν την αλλάζει. */
   isDurationManual?: boolean;
+  /** Άλλη φωνή μόνο γι' αυτή τη σκηνή (π.χ. διάλογος). Κενό: η φωνή του επεισοδίου. */
+  voiceId?: string;
+  /** Εφέ μόνο γι' αυτή τη σκηνή· κάθε άξονας που λείπει έρχεται από το επεισόδιο. */
+  effects?: SceneEffects;
 }
 
 /** Μουσική υπόκρουση σε όλο το επεισόδιο, που χαμηλώνει αυτόματα όσο μιλά ο αφηγητής. */
@@ -218,6 +302,23 @@ export interface EpisodeSeo {
   blogArticleMarkdown?: string;
 }
 
+/**
+ * Σειρά μέσα σε ένα κανάλι (π.χ. «Παραμύθια του Αισώπου» στο κανάλι Παιδικά). Προαιρετική: ένα
+ * επεισόδιο μπορεί να μην ανήκει σε καμία σειρά.
+ */
+export interface Series {
+  /** "series-" + 10 hex. */
+  id: string;
+  /** Το κανάλι (preset) στο οποίο ανήκει. */
+  channelId: PresetId;
+  name: string;
+  description?: string;
+  /** Η φωνή που παίρνει κάθε νέο επεισόδιο της σειράς (αλλάζει μετά ανά επεισόδιο). */
+  defaultVoiceId?: string;
+  /** ISO 8601. */
+  createdAt?: string;
+}
+
 /** Πού βρίσκεται ένα επεισόδιο στην παραγωγή. Το υπολογίζει ο server σε κάθε αποθήκευση. */
 export type EpisodeStatus = "draft" | "audio-ready" | "exported";
 
@@ -233,7 +334,18 @@ export interface Episode {
   subtitleStyleOverride?: SubtitleStyleId;
   /** Στυλ καρτών μόνο γι' αυτό το επεισόδιο. */
   cardThemeOverride?: CardThemeId;
+  /** Φωνή αφήγησης του επεισοδίου. Κενό: η προεπιλεγμένη φωνή του καναλιού. */
+  voiceId?: string;
+  /** Η σειρά του καναλιού όπου ανήκει. Κενό: χωρίς σειρά (όπως όλα τα παλιά επεισόδια). */
+  seriesId?: string;
   visualEffect?: VisualEffectId;
+  /**
+   * Εφέ εικόνας όλου του επεισοδίου (κίνηση, φίλτρο, overlay, μετάβαση), συνήθως από ένα Style
+   * Pack. Λείπει: η εμφάνιση που είχαν πάντα τα επεισόδια.
+   */
+  effects?: SceneEffects;
+  /** Intro / Outro βίντεο μόνο γι' αυτό το επεισόδιο. Λείπει: ό,τι ορίζει το κανάλι. */
+  brandClips?: BrandClipsConfig;
   /** Λεπτή μπάρα προόδου. Default: ναι στα 9:16, όχι στα 16:9. */
   showProgressBar?: boolean;
   /** Διακριτικό κείμενο στη γωνία. Κενό = χωρίς υδατογράφημα. */

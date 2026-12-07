@@ -1,4 +1,5 @@
 import { ImageUp, Save, Trash2, TriangleAlert } from "lucide-react";
+import { BRAND_CLIP_KINDS } from "@/lib/brand-clips";
 import { useRef, useState, type FormEvent } from "react";
 import { usePresets } from "@/hooks/usePresets";
 import { uploadLogo } from "@/lib/api-client";
@@ -48,6 +49,7 @@ import type {
 } from "@/types/episode";
 import { WithHelp } from "./HelpPopover";
 import { Modal } from "./Modal";
+import { useVoices, VoiceSelect } from "./VoiceSelect";
 import { Button, FieldLabel, Note } from "./ui";
 
 export type PresetEditorMode =
@@ -88,6 +90,7 @@ function toInput(preset: ChannelPreset, duplicate: boolean): PresetInput {
     // Στυλ καρτών και Outro: και αυτά περνούν στο αντίγραφο (και από το αρχικό έτοιμο κανάλι).
     cardTheme: getDefaultCardTheme(preset),
     outroConfig: copyOutro(getOutroConfig(preset)),
+    brandClips: preset.brandClips ? { ...preset.brandClips } : undefined,
   };
 }
 
@@ -207,6 +210,7 @@ export const PresetEditorDialog = ({
       : toInput(mode.preset, false),
   );
   const [error, setError] = useState<string | null>(null);
+  const { voices } = useVoices();
   const [saving, setSaving] = useState(false);
   const [logoBusy, setLogoBusy] = useState(false);
   const [logoError, setLogoError] = useState<string | null>(null);
@@ -691,6 +695,37 @@ export const PresetEditorDialog = ({
           </p>
         </fieldset>
 
+        <fieldset className="space-y-2" data-brand-clips-fieldset>
+          <legend className="mb-1 text-sm font-bold">
+            <WithHelp topic="video-style">Intro & Outro βίντεο</WithHelp>
+          </legend>
+          {BRAND_CLIP_KINDS.map((kind) => (
+            <label
+              key={kind}
+              className="flex min-h-11 cursor-pointer items-center gap-2.5 text-sm"
+            >
+              <input
+                id={`preset-brand-clip-${kind}`}
+                type="checkbox"
+                className="size-4 accent-accent"
+                checked={draft.brandClips?.[kind] === true}
+                onChange={(event) => {
+                  const next = { ...draft.brandClips, [kind]: event.target.checked || undefined };
+                  set({ brandClips: next.intro || next.outro ? next : undefined });
+                }}
+              />
+              {kind === "intro"
+                ? "Intro βίντεο στην αρχή κάθε επεισοδίου"
+                : "Outro βίντεο στο τέλος κάθε επεισοδίου"}
+            </label>
+          ))}
+          <p className="text-xs text-muted">
+            Από τα αρχεία public/assets/brand/intro.mp4 και outro.mp4 (ή intro-9x16.mp4 για
+            κάθετα κανάλια). Κάθε επεισόδιο μπορεί να το αλλάξει από την καρτέλα Στυλ· αν
+            λείπει το αρχείο, παραλείπεται.
+          </p>
+        </fieldset>
+
         <fieldset className="space-y-3" data-logo-fieldset>
           <legend className="mb-1 text-sm font-bold">
             <WithHelp topic="presets-logo">Λογότυπο καναλιού</WithHelp>
@@ -872,26 +907,16 @@ export const PresetEditorDialog = ({
                 onChange={(event) => set({ musicMoodTag: event.target.value })}
               />
             </div>
-            <div>
-              <FieldLabel
-                htmlFor="preset-voice"
-                hint="κενό = ELEVENLABS_VOICE_ID"
-              >
-                Φωνή ElevenLabs (voice ID)
-              </FieldLabel>
-              <input
-                id="preset-voice"
-                className="field min-h-11 font-mono"
-                maxLength={64}
-                autoComplete="off"
-                value={draft.defaultVoiceId ?? ""}
-                onChange={(event) =>
-                  set({
-                    defaultVoiceId: event.target.value.trim() || undefined,
-                  })
-                }
-              />
-            </div>
+            <VoiceSelect
+              id="preset-voice"
+              label="Προεπιλεγμένη φωνή καναλιού"
+              hint="περνά και στο Duplicate"
+              value={draft.defaultVoiceId}
+              inheritLabel="Από το .env.local (ELEVENLABS_VOICE_ID)"
+              voices={voices}
+              onChange={(defaultVoiceId) => set({ defaultVoiceId })}
+              preview={{ inheritedVoiceId: undefined }}
+            />
           </div>
         </div>
 

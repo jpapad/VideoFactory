@@ -18,6 +18,7 @@ import { moveIntoPlace } from "./media-store";
 import { mediaPath, mediaUrlToPath, projectPath } from "./paths";
 import { requirePreset } from "./presets-store";
 import { withRenderableLogo } from "./logo";
+import { resolveRenderBrandClips } from "./brand-clips";
 import { ensureSfxFile } from "./sfx";
 
 interface RenderOptions {
@@ -113,6 +114,8 @@ async function renderUnlocked({
   // Τα built-in SFX υπάρχουν στο public/sfx/· αν κάποιος τα έσβησε, ξαναφτιάχνονται τώρα.
   const { sfx } = resolveEpisodeLook(episode, preset);
   if (sfx) await ensureSfxFile(sfx.sound);
+  // Intro/Outro βίντεο: μόνο όσα είναι ενεργά και υπάρχουν· ένα που λείπει παραλείπεται.
+  const brandClips = await resolveRenderBrandClips(episode, preset, origin);
 
   onProgress("browser", 0);
   await ensureBrowser({
@@ -131,6 +134,7 @@ async function renderUnlocked({
     episode: withAbsoluteMediaUrls(episode, origin),
     preset,
     assetOrigin: origin,
+    ...(brandClips ? { brandClips } : {}),
   };
   const composition = await selectComposition({
     serveUrl,

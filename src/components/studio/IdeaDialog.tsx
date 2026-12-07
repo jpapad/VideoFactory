@@ -2,9 +2,12 @@ import {
   ArrowLeft,
   ChefHat,
   ClipboardPaste,
+  Lightbulb,
   Link2,
   ListPlus,
   LoaderCircle,
+  NotebookPen,
+  RefreshCw,
   TriangleAlert,
   WandSparkles,
   X,
@@ -13,6 +16,7 @@ import { useEffect, useRef, useState, type Dispatch } from "react";
 import { usePresets } from "@/hooks/usePresets";
 import { usePronunciations } from "@/hooks/usePronunciations";
 import {
+  brainstormIdeas,
   fetchLlmStatus,
   fetchRecipe,
   fetchVisualDictionary,
@@ -26,6 +30,7 @@ import {
   getPromptVisualTerms,
   MAX_IDEA_LENGTH,
   MAX_PACK_SCENES,
+  MAX_REFERENCE_LENGTH,
   MIN_PACK_SCENES,
   normalizeEpisodePack,
   parsePackJson,
@@ -35,10 +40,32 @@ import type { EpisodeAction } from "@/lib/episode-reducer";
 import { OVERLAY_CARD_LABELS } from "@/lib/overlay";
 import { isHttpUrl, summarizeRecipe, type FetchedRecipe } from "@/lib/recipe";
 import { scenesFromDrafts } from "@/lib/scene";
+import {
+  BLUEPRINTS,
+  defaultDurationTarget,
+  describeDurationTarget,
+  DURATION_TARGET_IDS,
+  DURATION_TARGETS,
+  getWordBudget,
+  planBeats,
+  STORY_BLUEPRINTS,
+} from "@/lib/story-plan";
+import {
+  MAX_CATEGORY_LENGTH,
+  MAX_EXCLUDED_TITLES,
+  type BrainstormResult,
+} from "@/lib/brainstorm";
+import { readActiveSeries, writeActiveSeries } from "@/lib/series";
 import { findPreset } from "@/presets";
-import type { Episode, PresetId } from "@/types/episode";
+import type {
+  DurationTargetId,
+  Episode,
+  PresetId,
+  StoryBlueprint,
+} from "@/types/episode";
 import type { VisualTerm } from "@/types/visual-dictionary";
 import { Modal } from "./Modal";
+import { SeriesField } from "./SeriesField";
 import { Button, CopyButton, FieldLabel, IconButton, Note } from "./ui";
 
 const PROVIDER_LABELS = { anthropic: "Claude", openai: "OpenAI" } as const;
@@ -58,6 +85,14 @@ const hostOf = (url: string) => {
   }
 };
 
+function seriesStorage(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
 export const IdeaDialog = ({
   open,
   onClose,
@@ -73,24 +108,58 @@ export const IdeaDialog = ({
   const { rules } = usePronunciations();
   const [idea, setIdea] = useState("");
   const [presetId, setPresetId] = useState<PresetId>(episode.presetId);
-  // Κάθε φορά που ανοίγει, ο διάλογος ξεκινά από το τρέχον κανάλι του επεισοδίου.
+  // Η σειρά του καναλιού όπου μπαίνει το επεισόδιο (και που ακολουθούν οι προτάσεις ιδεών).
+  const [seriesId, setSeriesId] = useState<string | undefined>(episode.seriesId);
+  // Κάθε φορά που ανοίγει, ο διάλογος ξεκινά από το τρέχον κανάλι και τη σειρά του επεισοδίου.
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
-    if (open) setPresetId(episode.presetId);
+    if (open) {
+      setPresetId(episode.presetId);
+      setSeriesId(episode.seriesId);
+    }
   }
+  /** Άλλο κανάλι: φορτώνονται οι σειρές του και προτείνεται η ενεργή σειρά του. */
+  const chooseChannel = (next: PresetId) => {
+    setPresetId(next);
+    setSeriesId(
+      next === episode.presetId
+        ? episode.seriesId
+        : readActiveSeries(seriesStorage(), next),
+    );
+  };
+  // Στόχος διάρκειας: Short για τα κάθετα κανάλια, Extended για τα οριζόντια.
+  const [durationTarget, setDurationTarget] = useState<DurationTargetId>(() =>
+    defaultDurationTarget(findPreset(presets, episode.presetId)),
+  );
   const [sceneCount, setSceneCount] = useState(
     () =>
       findPreset(presets, episode.presetId).defaultSceneCount ??
+      DURATION_TARGETS[durationTarget].sceneCount ??
       DEFAULT_PACK_SCENES,
   );
   // Κανάλι με προτεινόμενο αριθμό σκηνών (π.χ. Μύθοι & Αλήθειες: 6): μόλις επιλεγεί, τον προτείνει.
   const [sceneCountFor, setSceneCountFor] = useState(presetId);
   if (presetId !== sceneCountFor) {
     setSceneCountFor(presetId);
-    const suggested = findPreset(presets, presetId).defaultSceneCount;
-    if (suggested) setSceneCount(suggested);
+    const next = findPreset(presets, presetId);
+    const target = defaultDurationTarget(next);
+    setDurationTarget(target);
+    setSceneCount(next.defaultSceneCount ?? DURATION_TARGETS[target].sceneCount);
   }
+  const chooseDuration = (id: DurationTargetId) => {
+    setDurationTarget(id);
+    setSceneCount(DURATION_TARGETS[id].sceneCount);
+  };
+  const [blueprint, setBlueprint] = useState<StoryBlueprint>("auto");
+  const [referenceText, setReferenceText] = useState("");
+  // «Τι θα ήθελες να δημιουργήσεις;» (Brainstormer)
+  const [categoryPrompt, setCategoryPrompt] = useState("");
+  const [ideas, setIdeas] = useState<BrainstormResult | null>(null);
+  const [shownTitles, setShownTitles] = useState<string[]>([]);
+  const [brainstorming, setBrainstorming] = useState(false);
+  const [brainstormError, setBrainstormError] = useState<string | null>(null);
+  const brainstormController = useRef<AbortController | null>(null);
   const [status, setStatus] = useState<LlmStatus | null>(null);
   const [visualDictionary, setVisualDictionary] = useState<VisualTerm[]>([]);
   const [generating, setGenerating] = useState(false);
@@ -167,24 +236,69 @@ export const IdeaDialog = ({
   const close = () => {
     controller.current?.abort();
     recipeController.current?.abort();
+    brainstormController.current?.abort();
     onClose();
   };
 
-  const masterPrompt = () =>
-    buildMasterPrompt({
-      idea: effectiveIdea || "(γράψε εδώ την ιδέα του επεισοδίου)",
-      preset,
-      sceneCount,
-      recipe,
-      visualDictionary,
-    });
-  const visualMatches = getPromptVisualTerms({
-    idea: effectiveIdea,
+  const brainstorm = async (more: boolean) => {
+    const category = categoryPrompt.trim();
+    if (category.length < 2) {
+      setBrainstormError("Γράψε τι είδους επεισόδια θέλεις, π.χ. «Παραμύθια για παιδιά».");
+      return;
+    }
+    brainstormController.current?.abort();
+    const current = new AbortController();
+    brainstormController.current = current;
+    setBrainstorming(true);
+    setBrainstormError(null);
+    const exclude = more ? shownTitles.slice(-MAX_EXCLUDED_TITLES) : [];
+    try {
+      const result = await brainstormIdeas(
+        {
+          categoryPrompt: category,
+          presetId,
+          excludeTitles: exclude,
+          ...(seriesId ? { seriesId } : {}),
+        },
+        current.signal,
+      );
+      setIdeas(result);
+      const titles = result.suggestions.map((item) => item.title);
+      setShownTitles((previous) =>
+        (more ? [...previous, ...titles] : titles).slice(-MAX_EXCLUDED_TITLES),
+      );
+    } catch (cause) {
+      if (!current.signal.aborted) setBrainstormError(errorMessage(cause));
+    } finally {
+      if (brainstormController.current === current) setBrainstorming(false);
+    }
+  };
+
+  const pickSuggestion = (title: string, suggested: StoryBlueprint) => {
+    setIdea(title);
+    setBlueprint(suggested);
+  };
+
+  const planRequest = {
     preset,
     sceneCount,
     recipe,
     visualDictionary,
+    durationTarget,
+    blueprint,
+    referenceText,
+  };
+  const masterPrompt = () =>
+    buildMasterPrompt({
+      idea: effectiveIdea || "(γράψε εδώ την ιδέα του επεισοδίου)",
+      ...planRequest,
+    });
+  const visualMatches = getPromptVisualTerms({
+    idea: effectiveIdea,
+    ...planRequest,
   });
+  const budget = getWordBudget(durationTarget, sceneCount);
+  const beatPlan = planBeats(blueprint, sceneCount);
 
   const generate = async () => {
     const current = new AbortController();
@@ -197,6 +311,9 @@ export const IdeaDialog = ({
           idea: effectiveIdea,
           presetId,
           sceneCount,
+          durationTarget,
+          blueprint,
+          ...(referenceText.trim() ? { referenceText: referenceText.trim() } : {}),
           ...(recipe ? { recipe } : {}),
         },
         current.signal,
@@ -260,6 +377,8 @@ export const IdeaDialog = ({
       scenes,
       seo: pack.seo,
       mode,
+      // Με αντικατάσταση, το επεισόδιο μπαίνει στη σειρά που διαλέχτηκε εδώ.
+      ...(mode === "replace" ? { seriesId: seriesId ?? null } : {}),
     });
     setPack(null);
     setPasted("");
@@ -418,57 +537,160 @@ export const IdeaDialog = ({
         </div>
       ) : (
         <div className="space-y-5">
-          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_9rem]">
-            <div>
-              <FieldLabel htmlFor="idea-preset">Κανάλι</FieldLabel>
-              <select
-                id="idea-preset"
-                className="field min-h-11"
-                value={presetId}
-                onChange={(event) => setPresetId(event.target.value)}
-              >
-                {presets.map((option) => (
-                  <option key={option.id} value={option.id}>
-                    {option.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <FieldLabel htmlFor="idea-scenes">Σκηνές</FieldLabel>
-              <input
-                id="idea-scenes"
-                type="number"
-                className="field min-h-11 tabular-nums"
-                min={MIN_PACK_SCENES}
-                max={MAX_PACK_SCENES}
-                value={sceneCount}
-                onChange={(event) => {
-                  const value = Math.round(Number(event.target.value));
-                  if (Number.isFinite(value) && value > 0) setSceneCount(value);
-                }}
-                onBlur={() =>
-                  setSceneCount((value) =>
-                    Math.min(MAX_PACK_SCENES, Math.max(MIN_PACK_SCENES, value)),
-                  )
-                }
-              />
-            </div>
+          <div>
+            <FieldLabel htmlFor="idea-preset">Κανάλι</FieldLabel>
+            <select
+              id="idea-preset"
+              className="field min-h-11"
+              value={presetId}
+              onChange={(event) => chooseChannel(event.target.value)}
+            >
+              {presets.map((option) => (
+                <option key={option.id} value={option.id}>
+                  {option.name}
+                </option>
+              ))}
+            </select>
           </div>
+          <SeriesField
+            key={presetId}
+            id="idea-series"
+            label="Σειρά"
+            hint="προαιρετικά· οι ιδέες και το επεισόδιο μπαίνουν σε αυτήν"
+            channelId={presetId}
+            value={seriesId}
+            onChange={(next) => {
+              setSeriesId(next);
+              writeActiveSeries(seriesStorage(), presetId, next);
+            }}
+          />
+
+          <section
+            aria-labelledby="brainstorm-heading"
+            className="space-y-3 rounded-xl border border-line p-4"
+            data-brainstorm
+          >
+            <h3
+              id="brainstorm-heading"
+              className="flex items-center gap-2 text-sm font-bold"
+            >
+              <Lightbulb className="size-4 text-accent" aria-hidden />
+              Τι θα ήθελες να δημιουργήσεις;
+            </h3>
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <label htmlFor="brainstorm-category" className="sr-only">
+                Είδος ή κατηγορία επεισοδίων
+              </label>
+              <input
+                id="brainstorm-category"
+                className="field min-h-11 w-full min-w-0 sm:flex-1"
+                maxLength={MAX_CATEGORY_LENGTH}
+                placeholder="π.χ. Παραμύθια για παιδιά, Μύθοι & αλήθειες, Facts τεχνολογίας"
+                value={categoryPrompt}
+                onChange={(event) => setCategoryPrompt(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    void brainstorm(false);
+                  }
+                }}
+              />
+              <Button
+                className="shrink-0"
+                disabled={brainstorming || categoryPrompt.trim().length < 2}
+                onClick={() => void brainstorm(false)}
+              >
+                {brainstorming ? (
+                  <LoaderCircle className="size-4 animate-spin" aria-hidden />
+                ) : (
+                  <Lightbulb className="size-4" aria-hidden />
+                )}
+                {brainstorming ? "Σκέφτομαι…" : "Πρότεινέ μου ιδέες"}
+              </Button>
+            </div>
+            {brainstormError ? (
+              <Note tone="danger" icon={<TriangleAlert aria-hidden />}>
+                {brainstormError}
+              </Note>
+            ) : null}
+            {ideas ? (
+              <div className="space-y-2">
+                {ideas.notice ? (
+                  <Note tone="warn" icon={<TriangleAlert aria-hidden />}>
+                    {ideas.notice}
+                  </Note>
+                ) : null}
+                <ul className="grid gap-2 sm:grid-cols-2" data-suggestions>
+                  {ideas.suggestions.map((item) => {
+                    const selected = idea.trim() === item.title;
+                    return (
+                      <li key={item.title}>
+                        <button
+                          type="button"
+                          aria-pressed={selected}
+                          onClick={() =>
+                            pickSuggestion(item.title, item.suggestedBlueprint)
+                          }
+                          className={`h-full w-full rounded-lg border p-3 text-left transition-colors hover:border-accent focus-visible:outline-2 focus-visible:outline-accent ${
+                            selected
+                              ? "border-accent bg-accent/10"
+                              : "border-line bg-ground"
+                          }`}
+                        >
+                          <span className="block font-bold break-words">
+                            {item.title}
+                          </span>
+                          <span className="mt-1 block text-sm text-muted">
+                            {item.hook}
+                          </span>
+                          <span className="mt-2 inline-block rounded-full border border-line-strong px-2 py-0.5 text-xs text-muted">
+                            {BLUEPRINTS[item.suggestedBlueprint].label}
+                          </span>
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs text-muted">
+                    {ideas.source === "llm"
+                      ? `Προτάσεις από ${status?.provider ? PROVIDER_LABELS[status.provider] : "το LLM"}.`
+                      : "Έτοιμες προτάσεις (χωρίς API key)."}{" "}
+                    Με κλικ, μια πρόταση γίνεται το θέμα του επεισοδίου.
+                  </span>
+                  <Button
+                    className="min-h-9 px-3"
+                    disabled={brainstorming}
+                    onClick={() => void brainstorm(true)}
+                  >
+                    <RefreshCw className="size-4" aria-hidden />
+                    Άλλες προτάσεις
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <p className="text-xs text-muted">
+                Γράψε ένα είδος ή μια κατηγορία και πάρε 6 έτοιμες ιδέες
+                επεισοδίων για το κανάλι. Ή γράψε κατευθείαν το θέμα σου
+                παρακάτω.
+              </p>
+            )}
+          </section>
+
           <div>
             <FieldLabel
               htmlFor="idea-text"
               hint={`${idea.length} / ${MAX_IDEA_LENGTH}`}
             >
-              Ιδέα
+              Θέμα / Τίτλος Επεισοδίου
             </FieldLabel>
             <textarea
               id="idea-text"
               data-autofocus
-              className="field min-h-24 resize-y"
-              rows={3}
+              className="field min-h-20 resize-y"
+              rows={2}
               maxLength={MAX_IDEA_LENGTH}
-              placeholder="π.χ. Γεμιστά της Νάξου: η συνταγή της γιαγιάς με ρύζι, μυρωδικά και φέτα (ή επικόλλησε το URL μιας συνταγής)"
+              placeholder="π.χ. Η Χιονάτη και οι 7 νάνοι · Το Πολυτεχνείο · Κρητικός ντάκος (ή επικόλλησε το URL μιας συνταγής)"
               value={idea}
               onChange={(event) => setIdea(event.target.value)}
               onPaste={(event) => {
@@ -493,6 +715,134 @@ export const IdeaDialog = ({
               </div>
             ) : null}
           </div>
+
+          <section
+            aria-labelledby="production-heading"
+            className="space-y-4 rounded-xl border border-line p-4"
+          >
+            <h3 id="production-heading" className="text-sm font-bold">
+              Ρυθμίσεις Παραγωγής
+            </h3>
+            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_7rem]">
+              <div>
+                <FieldLabel
+                  htmlFor="idea-duration"
+                  hint={`≈ ${budget.perSceneMin}–${budget.perSceneMax} λέξεις ανά σκηνή`}
+                >
+                  Στόχος Διάρκειας
+                </FieldLabel>
+                <select
+                  id="idea-duration"
+                  className="field min-h-11"
+                  value={durationTarget}
+                  onChange={(event) =>
+                    chooseDuration(event.target.value as DurationTargetId)
+                  }
+                >
+                  {DURATION_TARGET_IDS.map((id) => (
+                    <option key={id} value={id}>
+                      {describeDurationTarget(id)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <FieldLabel htmlFor="idea-scenes">Σκηνές</FieldLabel>
+                <input
+                  id="idea-scenes"
+                  type="number"
+                  className="field min-h-11 tabular-nums"
+                  min={MIN_PACK_SCENES}
+                  max={MAX_PACK_SCENES}
+                  value={sceneCount}
+                  onChange={(event) => {
+                    const value = Math.round(Number(event.target.value));
+                    if (Number.isFinite(value) && value > 0) setSceneCount(value);
+                  }}
+                  onBlur={() =>
+                    setSceneCount((value) =>
+                      Math.min(MAX_PACK_SCENES, Math.max(MIN_PACK_SCENES, value)),
+                    )
+                  }
+                />
+              </div>
+            </div>
+            <div>
+              <FieldLabel htmlFor="idea-blueprint">
+                Δομή Αφήγησης (Blueprint)
+              </FieldLabel>
+              <select
+                id="idea-blueprint"
+                className="field min-h-11"
+                value={blueprint}
+                onChange={(event) =>
+                  setBlueprint(event.target.value as StoryBlueprint)
+                }
+              >
+                {STORY_BLUEPRINTS.map((id) => (
+                  <option key={id} value={id}>
+                    {BLUEPRINTS[id].label}
+                  </option>
+                ))}
+              </select>
+              <p className="mt-1.5 text-xs text-muted">
+                {BLUEPRINTS[blueprint].description}
+              </p>
+              {beatPlan.length > 0 ? (
+                <ol
+                  className="mt-2 flex flex-wrap gap-1.5 text-xs"
+                  data-beat-plan
+                >
+                  {beatPlan.map((entry) => (
+                    <li
+                      key={entry.from}
+                      className="rounded-full border border-line-strong px-2 py-0.5"
+                    >
+                      <span className="font-bold">
+                        {entry.beats.map((beat) => beat.label).join(" + ")}
+                      </span>{" "}
+                      <span className="text-muted tabular-nums">
+                        {entry.from === entry.to
+                          ? `σκ. ${entry.from}`
+                          : `σκ. ${entry.from}–${entry.to}`}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              ) : null}
+            </div>
+            <details
+              className="rounded-lg border border-line p-3"
+              open={referenceText !== "" ? true : undefined}
+            >
+              <summary className="flex cursor-pointer items-center gap-2 text-sm font-bold">
+                <NotebookPen className="size-4 text-accent" aria-hidden />
+                Κείμενο Αναφοράς / Σημειώσεις (προαιρετικό)
+              </summary>
+              <div className="mt-3">
+                <FieldLabel
+                  htmlFor="idea-reference"
+                  hint={`${referenceText.length} / ${MAX_REFERENCE_LENGTH}`}
+                >
+                  Σημειώσεις ή κείμενο πηγής
+                </FieldLabel>
+                <textarea
+                  id="idea-reference"
+                  className="field min-h-28 resize-y text-sm"
+                  rows={5}
+                  maxLength={MAX_REFERENCE_LENGTH}
+                  placeholder="Επικόλλησε ένα άρθρο, σημειώσεις ή γεγονότα. Το σενάριο θα βασιστεί σε αυτά, χωρίς να τα αντιγράψει."
+                  value={referenceText}
+                  onChange={(event) => setReferenceText(event.target.value)}
+                />
+              </div>
+            </details>
+            <p className="text-xs text-muted">
+              Αυτόματες κάρτες: Intro bumper (ή κάρτα τίτλου) στην 1η σκηνή,
+              «Βήμα 1, 2, 3…» στις συνταγές και Κάρτα κλεισίματος στην
+              τελευταία, με το στυλ καρτών του καναλιού.
+            </p>
+          </section>
 
           <section
             aria-labelledby="recipe-heading"
@@ -615,7 +965,7 @@ export const IdeaDialog = ({
                     Γαστρονομίας.
                     <Button
                       className="min-h-9 px-3"
-                      onClick={() => setPresetId(GASTRONOMY_ID)}
+                      onClick={() => chooseChannel(GASTRONOMY_ID)}
                     >
                       Χρήση Γαστρονομίας
                     </Button>
@@ -630,7 +980,7 @@ export const IdeaDialog = ({
             ) : (
               <p className="text-xs text-muted">
                 Βάλε τη διεύθυνση μιας σελίδας συνταγής, ή επικόλλησέ την
-                κατευθείαν στην «Ιδέα». Το επεισόδιο θα ακολουθεί πιστά τα
+                κατευθείαν στο «Θέμα». Το επεισόδιο θα ακολουθεί πιστά τα
                 υλικά, τις ποσότητες και τα βήματά της.
               </p>
             )}

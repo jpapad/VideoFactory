@@ -346,3 +346,55 @@ export function getSunbeamState(
     angle: beam.angle + Math.sin(t * 0.04 * Math.PI * 2 + beam.phase) * 1.5,
   };
 }
+
+// --- Βροχή & ομίχλη (overlay «rain-mist» των εφέ σκηνής)
+
+export interface RainDrop {
+  /** Αρχική θέση, 0..1 του πλάτους και του ύψους. */
+  x: number;
+  y: number;
+  /** Μήκος της γραμμής ως ποσοστό του ύψους του καρέ. */
+  length: number;
+  /** Ύψη καρέ ανά δευτερόλεπτο. */
+  speed: number;
+  opacity: number;
+  /** Πιο λεπτές και αχνές σταγόνες στο βάθος. */
+  far: boolean;
+}
+
+export const RAIN_DROP_COUNT = 90;
+/** Η κλίση της βροχής: οριζόντια μετατόπιση ανά μονάδα κάθετης. */
+export const RAIN_SLANT = 0.18;
+
+export function createRainDrops(count = RAIN_DROP_COUNT, seed = 4021): RainDrop[] {
+  const random = createRandom(seed);
+  return Array.from({ length: count }, () => {
+    const far = random() < 0.55;
+    return {
+      x: random(),
+      y: random(),
+      length: far ? 0.025 + random() * 0.025 : 0.045 + random() * 0.04,
+      speed: far ? 0.9 + random() * 0.4 : 1.5 + random() * 0.6,
+      opacity: far ? 0.14 + random() * 0.1 : 0.22 + random() * 0.16,
+      far,
+    };
+  });
+}
+
+/** Η θέση μιας σταγόνας σε ένα frame: πέφτει και ξαναμπαίνει από πάνω (0..1, χωρίς Math.random). */
+export function getRainDropState(
+  drop: RainDrop,
+  frame: number,
+  fps: number,
+): { x: number; y: number } {
+  const travel = (drop.y + (frame / fps) * drop.speed) % (1 + drop.length);
+  const y = travel - drop.length;
+  const x = (((drop.x + y * RAIN_SLANT) % 1) + 1) % 1;
+  return { x, y };
+}
+
+/** Η ομίχλη κυλά αργά οριζόντια: μετατόπιση (σε ποσοστό) των δύο στρωμάτων της. */
+export function getMistDrift(frame: number, fps: number): [number, number] {
+  const seconds = frame / fps;
+  return [Math.sin(seconds * 0.11) * 6, Math.cos(seconds * 0.07) * 8];
+}

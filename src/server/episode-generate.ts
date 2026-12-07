@@ -4,6 +4,7 @@ import {
   getEpisodePackJsonSchema,
   normalizeEpisodePack,
   type EpisodePack,
+  type EpisodePackRequest,
 } from "../lib/episode-pack";
 import type { RecipeData } from "../lib/recipe";
 import type { ChannelPreset } from "../types/episode";
@@ -26,12 +27,18 @@ export async function generateEpisodePack({
   preset,
   sceneCount,
   recipe,
+  durationTarget,
+  blueprint,
+  referenceText,
   signal,
 }: {
   idea: string;
   preset: ChannelPreset;
   sceneCount: number;
   recipe?: RecipeData;
+  durationTarget?: EpisodePackRequest["durationTarget"];
+  blueprint?: EpisodePackRequest["blueprint"];
+  referenceText?: string;
   signal: AbortSignal;
 }): Promise<GeneratedEpisode> {
   const llm = getLlmProvider();
@@ -50,6 +57,9 @@ export async function generateEpisodePack({
         sceneCount,
         recipe,
         visualDictionary,
+        durationTarget,
+        blueprint,
+        referenceText,
       }),
       schema: episodePackLlmSchema,
       jsonSchema: getEpisodePackJsonSchema(),
@@ -58,7 +68,8 @@ export async function generateEpisodePack({
       // Γράφει ολόκληρο σενάριο, SEO και άρθρο: εδώ η ποιότητα μετρά περισσότερο από την ταχύτητα.
       effort: "medium",
       maxTokens: 64_000,
-      timeoutMs: 300_000,
+      // Ένα Mini-Doc ή Full Video (18–36 σκηνές) γράφεται αισθητά πιο αργά.
+      timeoutMs: sceneCount > 20 ? 600_000 : 300_000,
       signal,
     });
   } catch (error) {

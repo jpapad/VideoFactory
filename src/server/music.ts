@@ -17,7 +17,7 @@ const MIME_TYPES: Record<MusicExtension, string> = {
 };
 
 /** Ο τύπος κρίνεται από τα bytes, όχι από το όνομα ή το MIME που δηλώνει ο browser. */
-function detectContainer(data: Buffer): MusicExtension | null {
+export function detectContainer(data: Buffer): MusicExtension | null {
   if (
     data.subarray(0, 4).toString("ascii") === "RIFF" &&
     data.subarray(8, 12).toString("ascii") === "WAVE"

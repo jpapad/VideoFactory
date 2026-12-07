@@ -84,6 +84,8 @@ export interface EpisodeSummary {
   id: string;
   title: string;
   presetId: PresetId;
+  /** Η σειρά του καναλιού, αν ανήκει σε κάποια. */
+  seriesId?: string;
   status: EpisodeStatus;
   updatedAt: string | null;
   sceneCount: number;
@@ -99,6 +101,7 @@ export function summarizeEpisode(episode: Episode, fps = 30): EpisodeSummary {
     id: episode.id,
     title: episode.title,
     presetId: episode.presetId,
+    ...(episode.seriesId ? { seriesId: episode.seriesId } : {}),
     status: episode.status ?? "draft",
     updatedAt: episode.updatedAt ?? null,
     sceneCount: episode.scenes.length,

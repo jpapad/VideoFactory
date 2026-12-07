@@ -1,5 +1,6 @@
 import type {
   ChannelPreset,
+  Episode,
   MotionType,
   Scene,
   SceneOverlayCard,
@@ -8,6 +9,7 @@ import type { PronunciationRule } from "../types/pronunciation";
 import { applyPronunciationDictionary } from "./pronunciation";
 import type { SceneDraft } from "./script-split";
 import { DEFAULT_SCENE_SECONDS } from "./timing";
+import { resolveVoice } from "./voices";
 
 export const MOTION_LABELS: Record<MotionType, string> = {
   "zoom-in": "Zoom In",
@@ -97,6 +99,37 @@ export function getScenesNeedingAudio(
     (scene) =>
       getSpokenText(scene) !== "" && getAudioStatus(scene, rules) !== "ready",
   );
+}
+
+/**
+ * Η ουρά του μαζικού ήχου. Κανονικά (Generate All Audio) μόνο όσες χρειάζονται ήχο· με
+ * force (Επαναδημιουργία σε όλες τις σκηνές) κάθε σκηνή με κείμενο, ακόμη κι αν ο ήχος της
+ * είναι ενημερωμένος, π.χ. μετά από αλλαγή φωνής.
+ */
+export function getBatchAudioQueue(
+  scenes: readonly Scene[],
+  rules: readonly PronunciationRule[],
+  { force = false }: { force?: boolean } = {},
+): Scene[] {
+  return force
+    ? scenes.filter((scene) => getSpokenText(scene) !== "")
+    : getScenesNeedingAudio(scenes, rules);
+}
+
+/**
+ * Τι στέλνεται στο /api/scenes/audio για μια σκηνή: το κείμενο περασμένο από το Λεξικό
+ * Προφοράς και η φωνή που ισχύει (σκηνή > επεισόδιο > κανάλι > ELEVENLABS_VOICE_ID).
+ */
+export function getSceneAudioRequest(
+  scene: Scene,
+  episode: Pick<Episode, "voiceId">,
+  preset: Pick<ChannelPreset, "defaultVoiceId">,
+  rules: readonly PronunciationRule[],
+): { text: string; voiceId: string | undefined } {
+  return {
+    text: getTtsInput(scene, rules),
+    voiceId: resolveVoice({ scene, episode, preset }).voiceId,
+  };
 }
 
 /** Όλα τα Midjourney prompts, αριθμημένα με τον τίτλο κάθε σκηνής, για μία αντιγραφή. */

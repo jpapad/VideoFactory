@@ -9,7 +9,15 @@ import { useExport } from "@/hooks/useExport";
 import { usePronunciations } from "@/hooks/usePronunciations";
 import type { RenderStage } from "@/lib/render-events";
 import { countPreflightWarnings, runPreflight } from "@/lib/preflight";
-import { formatClock, getEpisodeDurationInFrames } from "@/lib/timing";
+import { formatClock } from "@/lib/timing";
+import {
+  BRAND_CLIP_LABELS,
+  buildBrandClipsProps,
+  getCompositionDurationInFrames,
+  getMissingBrandClips,
+  resolveBrandClipSettings,
+  type BrandClipStatuses,
+} from "@/lib/brand-clips";
 import type { ChannelPreset, Episode } from "@/types/episode";
 import { useEffect } from "react";
 import { PreflightPanel } from "./PreflightPanel";
@@ -26,11 +34,14 @@ const STAGE_LABELS: Record<RenderStage, string> = {
 export const ExportPanel = ({
   episode,
   preset,
+  brandClipStatuses = null,
   onJumpToScene,
   onExported,
 }: {
   episode: Episode;
   preset: ChannelPreset;
+  /** Ποια Intro/Outro βίντεο υπάρχουν στον δίσκο (null: δεν έχει ελεγχθεί). */
+  brandClipStatuses?: BrandClipStatuses | null;
   onJumpToScene: (sceneId: string) => void;
   /** Το MP4 είναι έτοιμο: ο server το έχει ήδη γράψει στη βιβλιοθήκη. */
   onExported: (url: string) => void;
@@ -44,10 +55,17 @@ export const ExportPanel = ({
   useEffect(() => {
     if (doneUrl) onExported(doneUrl);
   }, [doneUrl, onExported]);
+  // Με Intro/Outro: η διάρκεια όλου του MP4. Ένα ενεργό clip που λείπει δεν μετρά (παραλείπεται).
+  const clipSettings = resolveBrandClipSettings(episode, preset);
+  const missingClips = getMissingBrandClips(clipSettings, brandClipStatuses);
   const seconds =
     episode.scenes.length === 0
       ? 0
-      : getEpisodeDurationInFrames(episode.scenes, preset.fps) / preset.fps;
+      : getCompositionDurationInFrames(
+          episode,
+          preset.fps,
+          buildBrandClipsProps(clipSettings, brandClipStatuses, preset.fps),
+        ) / preset.fps;
 
   return (
     <section
@@ -93,6 +111,15 @@ export const ExportPanel = ({
           </Button>
         </div>
       </div>
+
+      {missingClips.length > 0 ? (
+        <div data-brand-clips-warning>
+          <Note tone="warn" icon={<TriangleAlert aria-hidden />}>
+            {missingClips.map((kind) => BRAND_CLIP_LABELS[kind]).join(" και ")}: λείπει το
+            αρχείο στο public/assets/brand/. Το MP4 βγαίνει χωρίς αυτό· οι σκηνές δεν αλλάζουν.
+          </Note>
+        </div>
+      ) : null}
 
       {state.status === "running" ? (
         <div className="space-y-1.5">

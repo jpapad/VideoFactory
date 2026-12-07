@@ -6,7 +6,14 @@ import {
   interpolate,
   useCurrentFrame,
   useRemotionEnvironment,
+  useVideoConfig,
 } from "remotion";
+import {
+  COLOR_FILTERS,
+  getDefaultEffects,
+  getTransitionInStyle,
+  type EffectsTimelineEntry,
+} from "../lib/scene-effects";
 import { normalizeOverlayCard, showsPlaceholderTitle } from "../lib/overlay";
 import { getSceneDurationInFrames, type TimelineEntry } from "../lib/timing";
 import type {
@@ -17,6 +24,7 @@ import type {
 } from "../types/episode";
 import { KenBurns } from "./KenBurns";
 import { resolveMediaSrc } from "./media";
+import { ColorFilterTint, SceneOverlayView } from "./SceneEffectsLayers";
 import { SceneOverlayCard } from "./SceneOverlayCard";
 import { ScenePlaceholder } from "./ScenePlaceholder";
 import { getOverlayOffset } from "../lib/paper-note";
@@ -55,42 +63,78 @@ const SceneVisual = ({
 };
 
 /**
- * Η εικόνα της σκηνής (ή το placeholder) με Ken Burns και crossfade. Μένει visualTailFrames
- * παραπάνω, κάτω από το fade-in της επόμενης σκηνής.
+ * Η εικόνα της σκηνής (ή το placeholder) με τα εφέ της: κίνηση κάμερας, φίλτρο χρώματος,
+ * overlay και μετάβαση εισόδου (crossfade, slide…). Μένει visualTailFrames παραπάνω, κάτω από
+ * τη μετάβαση της επόμενης σκηνής. Χωρίς εφέ (απλό TimelineEntry): Ken Burns του
+ * scene.motionType και crossfade, όπως πάντα.
  */
 export const SceneVisualLayer = ({
   entry,
   preset,
 }: {
-  entry: TimelineEntry;
+  entry: TimelineEntry | EffectsTimelineEntry;
   preset: ChannelPreset;
 }) => {
   const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
   const { scene, durationInFrames, transitionInFrames, visualTailFrames } =
     entry;
+  const effects = "effects" in entry ? entry.effects : getDefaultEffects(scene);
+  const transition = "transition" in entry ? entry.transition : "crossfade";
+  const filter = COLOR_FILTERS[effects.filter];
 
   const opacity =
-    transitionInFrames > 0
+    transition === "crossfade" && transitionInFrames > 0
       ? interpolate(frame, [0, transitionInFrames], [0, 1], {
           extrapolateLeft: "clamp",
           extrapolateRight: "clamp",
         })
-      : 1;
+      : getTransitionInStyle(transition, frame, transitionInFrames).opacity;
+  const slide =
+    transition === "slide-left"
+      ? getTransitionInStyle(transition, frame, transitionInFrames).translateXPercent
+      : 0;
+
+  const visual = (
+    <SceneVisual
+      scene={scene}
+      preset={preset}
+      showPlaceholderTitle={showsPlaceholderTitle(
+        normalizeOverlayCard(scene.overlayCard),
+      )}
+    />
+  );
 
   return (
-    <AbsoluteFill style={{ opacity, overflow: "hidden" }}>
+    <AbsoluteFill
+      data-scene-transition={transition}
+      style={{
+        opacity,
+        overflow: "hidden",
+        ...(slide > 0 ? { transform: `translateX(${slide.toFixed(3)}%)` } : {}),
+      }}
+    >
       <KenBurns
-        motion={scene.motionType}
+        motion={effects.motion}
         durationInFrames={durationInFrames + visualTailFrames}
       >
-        <SceneVisual
-          scene={scene}
-          preset={preset}
-          showPlaceholderTitle={showsPlaceholderTitle(
-            normalizeOverlayCard(scene.overlayCard),
-          )}
-        />
+        {filter.css ? (
+          <AbsoluteFill data-filter={effects.filter} style={{ filter: filter.css }}>
+            {visual}
+          </AbsoluteFill>
+        ) : (
+          visual
+        )}
       </KenBurns>
+      <ColorFilterTint filter={effects.filter} />
+      {effects.overlay !== "none" ? (
+        <SceneOverlayView
+          overlay={effects.overlay}
+          preset={preset}
+          frame={frame + entry.from}
+          fps={fps}
+        />
+      ) : null}
     </AbsoluteFill>
   );
 };

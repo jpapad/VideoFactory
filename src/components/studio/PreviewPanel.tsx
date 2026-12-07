@@ -7,7 +7,13 @@ import {
   VISUAL_EFFECT_LABELS,
 } from "@/lib/episode-look";
 import { getAudioStatus, getSceneTitle, getSpokenText } from "@/lib/scene";
-import { getEpisodeDurationInFrames, type TimelineEntry } from "@/lib/timing";
+import { findMatchingStylePack } from "@/lib/scene-effects";
+import type { TimelineEntry } from "@/lib/timing";
+import {
+  BRAND_CLIP_LABELS,
+  getBrandClipsLayout,
+  type BrandClipsProps,
+} from "@/lib/brand-clips";
 import { EpisodeComposition } from "@/remotion/EpisodeComposition";
 import type { ChannelPreset, Episode } from "@/types/episode";
 import type { PronunciationRule } from "@/types/pronunciation";
@@ -35,6 +41,7 @@ export const PreviewPanel = ({
   episode,
   preset,
   timeline,
+  brandClips,
   playerRef,
   rules,
   selectedSceneId,
@@ -43,6 +50,8 @@ export const PreviewPanel = ({
   episode: Episode;
   preset: ChannelPreset;
   timeline: TimelineEntry[];
+  /** Intro/Outro βίντεο που παίζουν (ενεργά και υπάρχοντα). */
+  brandClips?: BrandClipsProps;
   playerRef: RefObject<PlayerRef | null>;
   rules: readonly PronunciationRule[] | null;
   selectedSceneId: string | null;
@@ -63,16 +72,25 @@ export const PreviewPanel = ({
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  const inputProps = useMemo(() => ({ episode, preset }), [episode, preset]);
+  const inputProps = useMemo(
+    () => (brandClips ? { episode, preset, brandClips } : { episode, preset }),
+    [episode, preset, brandClips],
+  );
   const look = resolveEpisodeLook(episode, preset);
   const isEmpty = timeline.length === 0;
-  const totalFrames = getEpisodeDurationInFrames(episode.scenes, preset.fps);
+  // Με Intro/Outro οι σκηνές μετατοπίζονται κατά introFrames· οι διάρκειές τους μένουν ίδιες.
+  const layout = getBrandClipsLayout(episode, preset.fps, brandClips);
+  const { introFrames, totalFrames } = layout;
 
   useEffect(() => {
     const player = playerRef.current;
     if (!player) return;
-    const update = (frame: number) => {
-      const active = timeline.findLast((entry) => frame >= entry.from);
+    const update = (compositionFrame: number) => {
+      const frame = compositionFrame - introFrames;
+      const active =
+        frame < 0 || frame >= layout.mainFrames
+          ? undefined
+          : timeline.findLast((entry) => frame >= entry.from);
       setActiveSceneId(active?.scene.id ?? null);
     };
     const onFrame = (event: { detail: { frame: number } }) =>
@@ -84,7 +102,7 @@ export const PreviewPanel = ({
       player.removeEventListener("frameupdate", onFrame);
       player.removeEventListener("seeked", onFrame);
     };
-  }, [playerRef, timeline]);
+  }, [playerRef, timeline, introFrames, layout.mainFrames]);
 
   const ratio = preset.width / preset.height;
   // Στο layout μίας στήλης (κινητό) το stage δεν έχει σταθερό ύψος: εκεί μετρά μόνο το πλάτος.
@@ -123,6 +141,24 @@ export const PreviewPanel = ({
             {VISUAL_EFFECT_LABELS[look.visualEffect].split(" (")[0]}
           </strong>
         </span>
+        {episode.effects ? (
+          <span className={chip} data-effects-chip>
+            Style Pack:{" "}
+            <strong className="font-semibold text-ink">
+              {findMatchingStylePack(episode.effects)?.name ?? "Προσαρμοσμένο"}
+            </strong>
+          </span>
+        ) : null}
+        {brandClips ? (
+          <span className={chip} data-brand-clips-chip>
+            <strong className="font-semibold text-ink">
+              {[brandClips.intro ? "Intro" : null, brandClips.outro ? "Outro" : null]
+                .filter(Boolean)
+                .join(" + ")}
+            </strong>{" "}
+            βίντεο
+          </span>
+        ) : null}
         <span className="ml-auto text-xs text-subtle tabular-nums">
           {preset.width}×{preset.height} · {preset.fps} fps ·{" "}
           {formatClock(totalFrames / preset.fps)}
@@ -168,7 +204,20 @@ export const PreviewPanel = ({
         >
           <div className="flex items-center gap-2">
             <span className="w-16 shrink-0 text-[11px] text-muted">Σκηνές</span>
-            <ol aria-label="Σκηνές στο timeline" className="flex min-w-0 flex-1 gap-[3px]">
+            <div className="flex min-w-0 flex-1 gap-[3px]">
+            {brandClips?.intro ? (
+              <ClipSegment
+                kind="intro"
+                frames={layout.introFrames}
+                fps={preset.fps}
+                onSeek={() => playerRef.current?.seekTo(0)}
+              />
+            ) : null}
+            <ol
+              aria-label="Σκηνές στο timeline"
+              className="flex min-w-0 gap-[3px]"
+              style={{ flexGrow: layout.mainFrames, flexBasis: 0 }}
+            >
               {timeline.map(({ scene, durationInFrames }) => {
                 const active = scene.id === activeSceneId;
                 const selected = scene.id === selectedSceneId;
@@ -202,10 +251,22 @@ export const PreviewPanel = ({
                 );
               })}
             </ol>
+            {brandClips?.outro ? (
+              <ClipSegment
+                kind="outro"
+                frames={layout.outroFrames}
+                fps={preset.fps}
+                onSeek={() => playerRef.current?.seekTo(layout.outroFrom)}
+              />
+            ) : null}
+            </div>
           </div>
           <div className="flex items-center gap-2">
             <span className="w-16 shrink-0 text-[11px] text-muted">Αφήγηση</span>
             <div className="flex min-w-0 flex-1 gap-[3px]">
+              {brandClips?.intro ? (
+                <span aria-hidden style={{ flexGrow: layout.introFrames, flexBasis: 0 }} />
+              ) : null}
               {timeline.map(({ scene, durationInFrames }) => {
                 const status = getSpokenText(scene)
                   ? getAudioStatus(scene, rules)
@@ -219,6 +280,9 @@ export const PreviewPanel = ({
                   />
                 );
               })}
+              {brandClips?.outro ? (
+                <span aria-hidden style={{ flexGrow: layout.outroFrames, flexBasis: 0 }} />
+              ) : null}
             </div>
           </div>
           {episode.backgroundMusic ? (
@@ -232,5 +296,33 @@ export const PreviewPanel = ({
         </div>
       )}
     </section>
+  );
+};
+
+/** Ένα Intro/Outro βίντεο στο timeline, με πλάτος ανάλογο της διάρκειάς του. */
+const ClipSegment = ({
+  kind,
+  frames,
+  fps,
+  onSeek,
+}: {
+  kind: "intro" | "outro";
+  frames: number;
+  fps: number;
+  onSeek: () => void;
+}) => {
+  const seconds = (frames / fps).toFixed(1);
+  return (
+    <button
+      type="button"
+      data-timeline-clip={kind}
+      aria-label={`${BRAND_CLIP_LABELS[kind]}, ${seconds} δευτερόλεπτα`}
+      title={`${BRAND_CLIP_LABELS[kind]} (${seconds} δευτ.)`}
+      onClick={onSeek}
+      style={{ flexGrow: frames, flexBasis: 0 }}
+      className="flex h-9 min-w-8 items-center justify-center overflow-hidden rounded-md border border-dashed border-line-strong bg-ground px-1.5 text-[11px] font-semibold text-muted transition-colors duration-150 hover:border-white/25 hover:text-ink"
+    >
+      <span className="truncate">{kind === "intro" ? "Intro" : "Outro"}</span>
+    </button>
   );
 };
