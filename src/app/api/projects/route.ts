@@ -9,12 +9,16 @@ import {
   idSchema,
   presetIdSchema,
 } from "@/lib/episode-schema";
+import { seriesIdSchema } from "@/lib/series";
 import {
   createEpisode,
   duplicateEpisode,
   importEpisode,
   listEpisodes,
+  requireEpisode,
+  setEpisodeSeries,
 } from "@/server/episodes-store";
+import { requireChannelSeries } from "@/server/series-store";
 import {
   assertLocalRequest,
   errorResponse,
@@ -31,6 +35,8 @@ const bodySchema = z.discriminatedUnion("action", [
     presetId: presetIdSchema.optional(),
     title: titleSchema,
     template: z.literal("demo").optional(),
+    /** Η ενεργή σειρά του καναλιού: το νέο επεισόδιο μπαίνει εκεί. */
+    seriesId: seriesIdSchema.optional(),
   }),
   /** Duplicate: ίδιο σενάριο και ρυθμίσεις, δικά του αρχεία, νέο id. */
   z.object({
@@ -40,6 +46,12 @@ const bodySchema = z.discriminatedUnion("action", [
   }),
   /** Μεταφορά του επεισοδίου που ήταν στο localStorage (πριν το Milestone 5). */
   z.object({ action: z.literal("import"), episode: episodeSchema }),
+  /** Αλλαγή σειράς ενός επεισοδίου από τη Βιβλιοθήκη· null = χωρίς σειρά. */
+  z.object({
+    action: z.literal("set-series"),
+    id: idSchema,
+    seriesId: seriesIdSchema.nullable(),
+  }),
 ]);
 
 /** GET -> { episodes, errors }: όλα τα επεισόδια, τα πιο πρόσφατα πρώτα. */
@@ -52,7 +64,7 @@ export async function GET(request: Request) {
   }
 }
 
-/** POST { action: "create" | "duplicate" | "import", ... } -> 201 { episode } */
+/** POST { action: "create" | "duplicate" | "import" | "set-series", ... } -> 201 { episode } */
 export async function POST(request: Request) {
   try {
     assertLocalRequest(request);
@@ -65,6 +77,13 @@ export async function POST(request: Request) {
       const { episode, created } = await importEpisode(body.episode);
       return Response.json({ episode }, { status: created ? 201 : 200 });
     }
+    if (body.action === "set-series") {
+      const stored = await requireEpisode(body.id);
+      if (body.seriesId) await requireChannelSeries(body.seriesId, stored.presetId);
+      return Response.json({
+        episode: await setEpisodeSeries(body.id, body.seriesId ?? undefined),
+      });
+    }
     if (body.template === "demo") {
       const { episode } = cloneEpisodeContent(DEMO_EPISODE, {
         title: body.title || DEMO_EPISODE.title,
@@ -75,10 +94,14 @@ export async function POST(request: Request) {
       );
     }
     const preset = await requirePreset(body.presetId ?? DEMO_EPISODE.presetId);
-    return Response.json(
-      { episode: await createEpisode(createBlankEpisode(preset.id, body.title)) },
-      { status: 201 },
-    );
+    const episode = createBlankEpisode(preset.id, body.title);
+    if (body.seriesId) {
+      // Μόνο σειρά του ίδιου καναλιού· η φωνή της σειράς γίνεται η φωνή του νέου επεισοδίου.
+      const series = await requireChannelSeries(body.seriesId, preset.id);
+      episode.seriesId = series.id;
+      if (series.defaultVoiceId) episode.voiceId = series.defaultVoiceId;
+    }
+    return Response.json({ episode: await createEpisode(episode) }, { status: 201 });
   } catch (error) {
     return errorResponse(error);
   }

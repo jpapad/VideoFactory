@@ -6,6 +6,7 @@ import type {
   Scene,
 } from "../types/episode";
 import type { GeneratedAudio } from "./api-client";
+import { insertSceneAt, moveSceneTo } from "./scene-timeline";
 import { clampSceneSeconds } from "./timing";
 import { voiceKey } from "./voices";
 
@@ -40,6 +41,10 @@ export type EpisodeAction =
   | { type: "add-scene"; scene: Scene }
   | { type: "remove-scene"; id: string }
   | { type: "move-scene"; id: string; offset: -1 | 1 }
+  /** Timeline: μετακίνηση σε οποιαδήποτε θέση (drag & drop). */
+  | { type: "move-scene-to"; id: string; index: number }
+  /** Timeline: νέα σκηνή σε συγκεκριμένη θέση (π.χ. μετά την επιλεγμένη). */
+  | { type: "insert-scene"; scene: Scene; index: number }
   | { type: "edit-scene"; id: string; patch: Partial<EditableSceneFields> }
   | { type: "set-duration"; id: string; seconds: number }
   | { type: "reset-duration"; id: string }
@@ -52,9 +57,16 @@ export type EpisodeAction =
       scenes: Scene[];
       seo: EpisodeSeo;
       mode: "replace" | "append";
+      /**
+       * Η σειρά που διαλέχτηκε στη Δημιουργία από Ιδέα (μόνο με replace). null = χωρίς σειρά·
+       * λείπει = όπως ήταν (ή καμία, αν άλλαξε το κανάλι).
+       */
+      seriesId?: string | null;
     }
   | { type: "set-seo"; seo: EpisodeSeo | undefined }
   | { type: "set-look"; patch: Partial<EpisodeLookFields> }
+  /** Η σειρά του καναλιού όπου ανήκει το επεισόδιο· undefined = χωρίς σειρά. */
+  | { type: "set-series"; seriesId: string | undefined }
   /** Φωνή αφήγησης του επεισοδίου· undefined = η φωνή του καναλιού. */
   | { type: "set-voice"; voiceId: string | undefined }
   | {
@@ -81,6 +93,13 @@ function withScenes(episode: Episode, scenes: Scene[]): Episode {
   };
 }
 
+/** Με ή χωρίς σειρά: χωρίς σειρά, το πεδίο δεν μένει καθόλου στο JSON. */
+function withSeries(episode: Episode, seriesId: string | null | undefined): Episode {
+  const { seriesId: _previous, ...rest } = episode;
+  void _previous;
+  return seriesId ? { ...rest, seriesId } : rest;
+}
+
 function mapScene(
   episode: Episode,
   id: string,
@@ -102,7 +121,12 @@ export function episodeReducer(
     case "set-title":
       return { ...episode, title: action.title };
     case "set-preset":
-      return { ...episode, presetId: action.presetId };
+      // Μια σειρά ανήκει σε ένα κανάλι: σε άλλο κανάλι το επεισόδιο μένει χωρίς σειρά.
+      return action.presetId === episode.presetId
+        ? episode
+        : withSeries({ ...episode, presetId: action.presetId }, null);
+    case "set-series":
+      return withSeries(episode, action.seriesId);
     case "add-scene":
       return withScenes(episode, [...episode.scenes, action.scene]);
     case "remove-scene":
@@ -118,6 +142,16 @@ export function episodeReducer(
       [scenes[from], scenes[to]] = [scenes[to], scenes[from]];
       return withScenes(episode, scenes);
     }
+    case "move-scene-to": {
+      const from = episode.scenes.findIndex((s) => s.id === action.id);
+      if (from < 0 || from === action.index) return episode;
+      return { ...episode, scenes: moveSceneTo(episode.scenes, action.id, action.index) };
+    }
+    case "insert-scene":
+      return {
+        ...episode,
+        scenes: insertSceneAt(episode.scenes, action.scene, action.index),
+      };
     case "edit-scene":
       return mapScene(episode, action.id, (s) => ({ ...s, ...action.patch }));
     case "set-duration":
@@ -145,7 +179,7 @@ export function episodeReducer(
       return { ...episode, backgroundMusic: action.music };
     case "load-pack": {
       const replace = action.mode === "replace";
-      return withScenes(
+      const next = withScenes(
         {
           ...episode,
           title: replace ? action.title : episode.title,
@@ -154,6 +188,9 @@ export function episodeReducer(
         },
         replace ? action.scenes : [...episode.scenes, ...action.scenes],
       );
+      if (!replace) return next;
+      if (action.seriesId !== undefined) return withSeries(next, action.seriesId);
+      return action.presetId === episode.presetId ? next : withSeries(next, null);
     }
     case "set-seo":
       return { ...episode, seo: action.seo };

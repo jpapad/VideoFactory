@@ -7,7 +7,9 @@ import {
   errorResponse,
   parseJsonBody,
 } from "@/server/http";
+import { seriesIdSchema } from "@/lib/series";
 import { requirePreset } from "@/server/presets-store";
+import { requireChannelSeries } from "@/server/series-store";
 
 const bodySchema = z.object({
   categoryPrompt: z
@@ -21,25 +23,28 @@ const bodySchema = z.object({
     .array(z.string().max(200))
     .max(MAX_EXCLUDED_TITLES)
     .default([]),
+  /** Η επιλεγμένη σειρά του καναλιού: οι ιδέες ταιριάζουν σε αυτήν. */
+  seriesId: seriesIdSchema.optional(),
 });
 
 /**
- * POST { categoryPrompt, presetId?, excludeTitles? }
+ * POST { categoryPrompt, presetId?, excludeTitles?, seriesId? }
  * -> { suggestions: [{ title, hook, suggestedBlueprint }], source: "llm" | "local", model?, notice? }
  */
 export async function POST(request: Request) {
   try {
     assertLocalRequest(request);
-    const { categoryPrompt, presetId, excludeTitles } = await parseJsonBody(
-      request,
-      bodySchema,
-    );
+    const { categoryPrompt, presetId, excludeTitles, seriesId } =
+      await parseJsonBody(request, bodySchema);
     const preset = presetId ? await requirePreset(presetId) : null;
+    const series =
+      seriesId && preset ? await requireChannelSeries(seriesId, preset.id) : null;
     return Response.json(
       await brainstormIdeas({
         categoryPrompt,
         preset,
         excludeTitles,
+        series,
         signal: request.signal,
       }),
     );

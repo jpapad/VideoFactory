@@ -243,6 +243,23 @@ export interface EpisodeSeo {
   blogArticleMarkdown?: string;
 }
 
+/**
+ * Σειρά μέσα σε ένα κανάλι (π.χ. «Παραμύθια του Αισώπου» στο κανάλι Παιδικά). Προαιρετική: ένα
+ * επεισόδιο μπορεί να μην ανήκει σε καμία σειρά.
+ */
+export interface Series {
+  /** "series-" + 10 hex. */
+  id: string;
+  /** Το κανάλι (preset) στο οποίο ανήκει. */
+  channelId: PresetId;
+  name: string;
+  description?: string;
+  /** Η φωνή που παίρνει κάθε νέο επεισόδιο της σειράς (αλλάζει μετά ανά επεισόδιο). */
+  defaultVoiceId?: string;
+  /** ISO 8601. */
+  createdAt?: string;
+}
+
 /** Πού βρίσκεται ένα επεισόδιο στην παραγωγή. Το υπολογίζει ο server σε κάθε αποθήκευση. */
 export type EpisodeStatus = "draft" | "audio-ready" | "exported";
 
@@ -260,6 +277,8 @@ export interface Episode {
   cardThemeOverride?: CardThemeId;
   /** Φωνή αφήγησης του επεισοδίου. Κενό: η προεπιλεγμένη φωνή του καναλιού. */
   voiceId?: string;
+  /** Η σειρά του καναλιού όπου ανήκει. Κενό: χωρίς σειρά (όπως όλα τα παλιά επεισόδια). */
+  seriesId?: string;
   visualEffect?: VisualEffectId;
   /** Λεπτή μπάρα προόδου. Default: ναι στα 9:16, όχι στα 16:9. */
   showProgressBar?: boolean;

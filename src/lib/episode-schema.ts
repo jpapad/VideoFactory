@@ -20,6 +20,7 @@ import {
 } from "./overlay";
 import { MAX_SCENE_SECONDS } from "./timing";
 import { CARD_THEME_IDS } from "./card-theme";
+import { seriesIdSchema } from "./series";
 import { VOICE_ID_PATTERN } from "./voices";
 
 const voiceIdField = z.string().regex(VOICE_ID_PATTERN, "Μη έγκυρο voice ID");
@@ -127,6 +128,7 @@ export const episodeSchema = z.object({
   subtitleStyleOverride: subtitleStyleSchema.optional(),
   cardThemeOverride: z.enum(CARD_THEME_IDS).optional(),
   voiceId: voiceIdField.optional(),
+  seriesId: seriesIdSchema.optional(),
   visualEffect: visualEffectSchema.optional(),
   showProgressBar: z.boolean().optional(),
   watermarkText: z.string().max(MAX_WATERMARK_LENGTH).optional(),

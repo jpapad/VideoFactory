@@ -55,6 +55,7 @@ import {
   MAX_EXCLUDED_TITLES,
   type BrainstormResult,
 } from "@/lib/brainstorm";
+import { readActiveSeries, writeActiveSeries } from "@/lib/series";
 import { findPreset } from "@/presets";
 import type {
   DurationTargetId,
@@ -64,6 +65,7 @@ import type {
 } from "@/types/episode";
 import type { VisualTerm } from "@/types/visual-dictionary";
 import { Modal } from "./Modal";
+import { SeriesField } from "./SeriesField";
 import { Button, CopyButton, FieldLabel, IconButton, Note } from "./ui";
 
 const PROVIDER_LABELS = { anthropic: "Claude", openai: "OpenAI" } as const;
@@ -83,6 +85,14 @@ const hostOf = (url: string) => {
   }
 };
 
+function seriesStorage(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
 export const IdeaDialog = ({
   open,
   onClose,
@@ -98,12 +108,26 @@ export const IdeaDialog = ({
   const { rules } = usePronunciations();
   const [idea, setIdea] = useState("");
   const [presetId, setPresetId] = useState<PresetId>(episode.presetId);
-  // Κάθε φορά που ανοίγει, ο διάλογος ξεκινά από το τρέχον κανάλι του επεισοδίου.
+  // Η σειρά του καναλιού όπου μπαίνει το επεισόδιο (και που ακολουθούν οι προτάσεις ιδεών).
+  const [seriesId, setSeriesId] = useState<string | undefined>(episode.seriesId);
+  // Κάθε φορά που ανοίγει, ο διάλογος ξεκινά από το τρέχον κανάλι και τη σειρά του επεισοδίου.
   const [wasOpen, setWasOpen] = useState(open);
   if (open !== wasOpen) {
     setWasOpen(open);
-    if (open) setPresetId(episode.presetId);
+    if (open) {
+      setPresetId(episode.presetId);
+      setSeriesId(episode.seriesId);
+    }
   }
+  /** Άλλο κανάλι: φορτώνονται οι σειρές του και προτείνεται η ενεργή σειρά του. */
+  const chooseChannel = (next: PresetId) => {
+    setPresetId(next);
+    setSeriesId(
+      next === episode.presetId
+        ? episode.seriesId
+        : readActiveSeries(seriesStorage(), next),
+    );
+  };
   // Στόχος διάρκειας: Short για τα κάθετα κανάλια, Extended για τα οριζόντια.
   const [durationTarget, setDurationTarget] = useState<DurationTargetId>(() =>
     defaultDurationTarget(findPreset(presets, episode.presetId)),
@@ -230,7 +254,12 @@ export const IdeaDialog = ({
     const exclude = more ? shownTitles.slice(-MAX_EXCLUDED_TITLES) : [];
     try {
       const result = await brainstormIdeas(
-        { categoryPrompt: category, presetId, excludeTitles: exclude },
+        {
+          categoryPrompt: category,
+          presetId,
+          excludeTitles: exclude,
+          ...(seriesId ? { seriesId } : {}),
+        },
         current.signal,
       );
       setIdeas(result);
@@ -348,6 +377,8 @@ export const IdeaDialog = ({
       scenes,
       seo: pack.seo,
       mode,
+      // Με αντικατάσταση, το επεισόδιο μπαίνει στη σειρά που διαλέχτηκε εδώ.
+      ...(mode === "replace" ? { seriesId: seriesId ?? null } : {}),
     });
     setPack(null);
     setPasted("");
@@ -512,7 +543,7 @@ export const IdeaDialog = ({
               id="idea-preset"
               className="field min-h-11"
               value={presetId}
-              onChange={(event) => setPresetId(event.target.value)}
+              onChange={(event) => chooseChannel(event.target.value)}
             >
               {presets.map((option) => (
                 <option key={option.id} value={option.id}>
@@ -521,6 +552,18 @@ export const IdeaDialog = ({
               ))}
             </select>
           </div>
+          <SeriesField
+            key={presetId}
+            id="idea-series"
+            label="Σειρά"
+            hint="προαιρετικά· οι ιδέες και το επεισόδιο μπαίνουν σε αυτήν"
+            channelId={presetId}
+            value={seriesId}
+            onChange={(next) => {
+              setSeriesId(next);
+              writeActiveSeries(seriesStorage(), presetId, next);
+            }}
+          />
 
           <section
             aria-labelledby="brainstorm-heading"
@@ -922,7 +965,7 @@ export const IdeaDialog = ({
                     Γαστρονομίας.
                     <Button
                       className="min-h-9 px-3"
-                      onClick={() => setPresetId(GASTRONOMY_ID)}
+                      onClick={() => chooseChannel(GASTRONOMY_ID)}
                     >
                       Χρήση Γαστρονομίας
                     </Button>

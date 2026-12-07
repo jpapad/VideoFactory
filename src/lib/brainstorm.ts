@@ -1,7 +1,7 @@
 // «Τι θα ήθελες να δημιουργήσεις;» (Idea Brainstormer): 6 προτάσεις επεισοδίων για ένα είδος.
 // Με LLM, πρωτότυπες προτάσεις· χωρίς κλειδί, ένα τοπικό ελληνικό σετ ανά κατηγορία.
 import { z } from "zod";
-import type { ChannelPreset, StoryBlueprint } from "../types/episode";
+import type { ChannelPreset, Series, StoryBlueprint } from "../types/episode";
 import { CONCRETE_BLUEPRINTS, STORY_BLUEPRINTS } from "./story-plan";
 
 export const BRAINSTORM_COUNT = 6;
@@ -83,14 +83,20 @@ export function buildBrainstormPrompt({
   categoryPrompt,
   preset,
   excludeTitles = [],
+  series = null,
 }: {
   categoryPrompt: string;
   preset?: ChannelPreset | null;
   excludeTitles?: readonly string[];
+  /** Η επιλεγμένη σειρά του καναλιού: οι ιδέες ταιριάζουν σε αυτήν. Χωρίς σειρά, το prompt είναι όπως πριν. */
+  series?: Pick<Series, "name" | "description"> | null;
 }): { system: string; user: string } {
-  const channel = preset
+  const channelLine = preset
     ? `The active channel is "${preset.name}" (${preset.description}), format ${preset.aspectRatio}.${preset.scriptPersona?.trim() ? ` Channel voice: ${preset.scriptPersona.trim().slice(0, 800)}` : ""}`
     : "No specific channel is selected.";
+  const channel = series
+    ? `${channelLine} The ideas are new episodes of the channel's series "${series.name}"${series.description?.trim() ? ` (${series.description.trim()})` : ""}: they must fit this series.`
+    : channelLine;
   const system = `You suggest episode ideas for a Greek faceless YouTube channel that makes narrated videos from still images. ${channel}
 
 Suggest exactly ${BRAINSTORM_COUNT} original, specific episode ideas for the kind of content the user asks for, suited to this channel and its audience.

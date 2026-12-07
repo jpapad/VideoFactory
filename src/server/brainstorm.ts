@@ -6,7 +6,7 @@ import {
   normalizeSuggestions,
   type BrainstormResult,
 } from "../lib/brainstorm";
-import type { ChannelPreset } from "../types/episode";
+import type { ChannelPreset, Series } from "../types/episode";
 import { getLlmProvider } from "./llm";
 
 /**
@@ -17,11 +17,14 @@ export async function brainstormIdeas({
   categoryPrompt,
   preset,
   excludeTitles,
+  series = null,
   signal,
 }: {
   categoryPrompt: string;
   preset: ChannelPreset | null;
   excludeTitles: readonly string[];
+  /** Η επιλεγμένη σειρά του καναλιού, για ιδέες που ταιριάζουν σε αυτήν. */
+  series?: Series | null;
   signal: AbortSignal;
 }): Promise<BrainstormResult> {
   const local = (notice?: string): BrainstormResult => ({
@@ -35,7 +38,7 @@ export async function brainstormIdeas({
 
   try {
     const raw = await llm.requestJson({
-      ...buildBrainstormPrompt({ categoryPrompt, preset, excludeTitles }),
+      ...buildBrainstormPrompt({ categoryPrompt, preset, excludeTitles, series }),
       schema: brainstormLlmSchema,
       jsonSchema: getBrainstormJsonSchema(),
       schemaName: "episode_ideas",

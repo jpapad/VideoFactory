@@ -364,6 +364,62 @@ export function markEpisodeExported(
   });
 }
 
+/**
+ * Εισαγωγή Φακέλου Έργου: το MP4 του φακέλου. Με current, το MP4 αντιστοιχεί στο περιεχόμενο
+ * (status «exported»)· αλλιώς είναι παλιότερο render και το επεισόδιο θέλει νέο Export.
+ */
+export function setEpisodeVideo(
+  id: string,
+  exportedVideoUrl: string,
+  { current }: { current: boolean },
+): Promise<Episode> {
+  return enqueue(id, async () => {
+    const stored = await requireEpisode(id);
+    const next: Episode = { ...stored, exportedVideoUrl };
+    if (current) next.exportFingerprint = getRenderFingerprint(stored);
+    else delete next.exportFingerprint;
+    const saved = await finalize(next);
+    await writeEpisodeFile(saved);
+    return saved;
+  });
+}
+
+/**
+ * Αλλαγή σειράς ενός επεισοδίου από τη Βιβλιοθήκη (χωρίς να ανοίξει). undefined = χωρίς σειρά.
+ * Η σειρά δεν αλλάζει το βίντεο, άρα ούτε το status.
+ */
+export function setEpisodeSeries(
+  id: string,
+  seriesId: string | undefined,
+): Promise<Episode> {
+  return enqueue(id, async () => {
+    const stored = await requireEpisode(id);
+    const { seriesId: _previous, ...rest } = stored;
+    void _previous;
+    const saved = await finalize(seriesId ? { ...rest, seriesId } : rest);
+    await writeEpisodeFile(saved);
+    return saved;
+  });
+}
+
+/** Μια σειρά διαγράφηκε: τα επεισόδιά της μένουν, χωρίς σειρά. Επιστρέφει πόσα άλλαξαν. */
+export async function clearSeriesFromEpisodes(seriesId: string): Promise<number> {
+  let changed = 0;
+  for (const episode of await readAllEpisodes()) {
+    if (episode.seriesId !== seriesId) continue;
+    const updated = await enqueue(episode.id, async () => {
+      const stored = await readEpisode(episode.id);
+      if (!stored || stored.seriesId !== seriesId) return false;
+      const { seriesId: _previous, ...rest } = stored;
+      void _previous;
+      await writeEpisodeFile(await finalize(rest));
+      return true;
+    });
+    if (updated) changed += 1;
+  }
+  return changed;
+}
+
 /** Όλα τα αρχεία του public/ που αναφέρει ένα επεισόδιο, χωρίς το ?v=. */
 export function getEpisodeMediaUrls(episode: Episode): string[] {
   const urls = [

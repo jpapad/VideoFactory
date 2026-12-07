@@ -3,9 +3,11 @@ import type {
   DurationTargetId,
   Episode,
   PresetId,
+  Series,
   StoryBlueprint,
   TtsProvider,
 } from "../types/episode";
+import type { SeriesInput } from "./series";
 import type {
   PronunciationRule,
   PronunciationRuleInput,
@@ -263,6 +265,8 @@ export async function brainstormIdeas(
     categoryPrompt: string;
     presetId?: PresetId;
     excludeTitles?: string[];
+    /** Η επιλεγμένη σειρά του καναλιού. */
+    seriesId?: string;
   },
   signal: AbortSignal,
 ): Promise<BrainstormResult> {
@@ -401,7 +405,43 @@ export const createLibraryEpisode = (options: {
   presetId?: PresetId;
   title?: string;
   template?: "demo";
+  /** Η ενεργή σειρά του καναλιού. */
+  seriesId?: string;
 }) => postProject({ action: "create", ...options });
+
+/** Αλλαγή σειράς ενός επεισοδίου που δεν είναι ανοιχτό· null = χωρίς σειρά. */
+export const setLibraryEpisodeSeries = (id: string, seriesId: string | null) =>
+  postProject({ action: "set-series", id, seriesId });
+
+// --- Σειρές
+
+export async function fetchSeries(channelId?: PresetId): Promise<Series[]> {
+  const query = channelId ? `?channelId=${encodeURIComponent(channelId)}` : "";
+  const response = await request(`/api/series${query}`);
+  return ((await response.json()) as { series: Series[] }).series;
+}
+
+export async function createSeries(
+  channelId: PresetId,
+  input: SeriesInput,
+): Promise<Series> {
+  const response = await sendJson("/api/series", "POST", { channelId, ...input });
+  return ((await response.json()) as { series: Series }).series;
+}
+
+export async function updateSeries(id: string, input: SeriesInput): Promise<Series> {
+  const response = await sendJson("/api/series", "PUT", { id, ...input });
+  return ((await response.json()) as { series: Series }).series;
+}
+
+export async function deleteSeries(
+  id: string,
+): Promise<{ deleted: string; episodesUpdated: number }> {
+  const response = await request(`/api/series?id=${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+  return response.json();
+}
 
 export const duplicateLibraryEpisode = (sourceId: string) =>
   postProject({ action: "duplicate", sourceId });
@@ -435,6 +475,64 @@ export interface DeletedEpisode {
 export async function deleteLibraryEpisode(id: string): Promise<DeletedEpisode> {
   const response = await request(`/api/projects/${encodeURIComponent(id)}`, {
     method: "DELETE",
+  });
+  return response.json();
+}
+
+// --- Φάκελος Έργου
+
+/** Η λήψη του Φακέλου Έργου ως .zip (απλός σύνδεσμος: ο browser κατεβάζει το αρχείο). */
+export function projectPackageUrl(id: string): string {
+  return `/api/projects/${encodeURIComponent(id)}/package`;
+}
+
+/** Ο Φάκελος Έργου ως .zip, με το όνομα αρχείου που προτείνει ο server. */
+export async function downloadProjectZip(
+  id: string,
+): Promise<{ blob: Blob; fileName: string }> {
+  const response = await request(projectPackageUrl(id));
+  const disposition = response.headers.get("content-disposition") ?? "";
+  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1];
+  const fileName = encoded ? decodeURIComponent(encoded) : `${id}.zip`;
+  return { blob: await response.blob(), fileName };
+}
+
+export interface SavedProjectFolder {
+  folderName: string;
+  /** Απόλυτη διαδρομή στον δίσκο του υπολογιστή που τρέχει το Studio. */
+  folder: string;
+  fileCount: number;
+  bytes: number;
+  /** Αρχεία που ανέφερε το επεισόδιο αλλά δεν βρέθηκαν. */
+  missing: string[];
+}
+
+/** Γράφει τον Φάκελο Έργου στο project-folders/ του Studio. */
+export async function saveProjectFolder(id: string): Promise<SavedProjectFolder> {
+  const response = await request(projectPackageUrl(id), { method: "POST" });
+  return response.json();
+}
+
+export interface ImportedProject {
+  episode: Episode;
+  notes: string[];
+}
+
+/**
+ * Άνοιγμα Φακέλου Έργου ως νέο επεισόδιο: τα αρχεία ενός φακέλου (με τη σχετική διαδρομή
+ * τους) ή ένα .zip.
+ */
+export async function importProjectFolder(
+  files: readonly { file: File; path: string }[],
+): Promise<ImportedProject> {
+  const form = new FormData();
+  for (const { file, path } of files) {
+    form.append("path", path);
+    form.append("file", file);
+  }
+  const response = await request("/api/projects/import", {
+    method: "POST",
+    body: form,
   });
   return response.json();
 }
